@@ -1,0 +1,11 @@
+name: sermon-archive
+services:
+  qwen:
+    image: ollama/ollama
+    ports:
+      - "127.0.0.1:11438:11434"
+    volumes:
+      - qwen-data:/root/.ollama
+volumes:
+  qwen-data:
+    name: sermon-qwen-data

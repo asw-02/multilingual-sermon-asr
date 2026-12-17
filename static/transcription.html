@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#153831">
+  <title>Transcribe audio · Sermon ASR</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/transcription.css">
+  <script src="/static/transcription.js" defer></script>
+</head>
+<body>
+  <main class="transcription-layout">
+    <header class="transcription-header">
+      <p class="brand"><span class="brand-mark" aria-hidden="true">S</span> Sermon ASR</p>
+      <a class="page-link" href="/">← Live translation</a>
+    </header>
+    <section class="transcription-intro">
+      <p class="eyebrow">TAMIL SPEECH RECOGNITION</p>
+      <h1>Speech to text.</h1>
+      <p>Upload a recording to get a Tamil transcript.</p>
+    </section>
+    <div class="workspace">
+      <section class="upload-card card" aria-labelledby="upload-title">
+        <div class="section-title"><div><p class="eyebrow">01 · RECORDING</p><h2 id="upload-title">Audio file</h2></div></div>
+        <label for="asr-model">Speech recognition model</label>
+        <select id="asr-model" class="asr-model">
+          <option value="indicconformer-finetuned">IndicConformer · Sermon fine-tune</option>
+          <option value="whisper-large-v3-predigt">Whisper Large v3 · Sermon fine-tune</option>
+        </select>
+        <label class="dropzone" id="dropzone" for="audio-file">
+          <span class="upload-icon" aria-hidden="true">↑</span>
+          <strong>Drop your file here</strong>
+          <span>or <span class="upload-link">choose a file</span></span>
+          <small>Audio up to 500 MB · MP3, WAV, M4A and more</small>
+        </label>
+        <input id="audio-file" class="file-input" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus,.webm" aria-label="Choose an audio file">
+        <div class="file-info" id="file-info" hidden><span class="file-icon" aria-hidden="true">♫</span><span class="file-details"><strong id="file-name"></strong><small id="file-size"></small></span><button id="remove-file" type="button" class="remove-file" aria-label="Remove file">×</button></div>
+        <div id="audio-preview" class="audio-preview" hidden>
+          <label for="audio-player">Preview recording</label>
+          <audio id="audio-player" controls preload="metadata"></audio>
+          <p id="audio-error" class="audio-error" role="status" hidden>Your browser cannot play this file. You can still transcribe it.</p>
+        </div>
+        <button class="primary action-button" id="transcribe" type="button" disabled>Transcribe <span aria-hidden="true">→</span></button>
+        <p class="upload-hint">The selected model runs on your CPU and may take a while to load.</p>
+        <p id="upload-status" class="status-message" role="status" aria-live="polite"></p>
+      </section>
+      <section class="result-card card" aria-labelledby="result-title">
+        <div class="section-title"><div><p class="eyebrow">02 · RESULT</p><h2 id="result-title">Transcript</h2></div><span class="language-tag">தமிழ் Tamil</span></div>
+        <div class="result-area" id="result-area">
+          <div class="result-empty" id="result-empty"><span class="text-icon" aria-hidden="true">≡</span><p>Your transcript will appear here.</p></div>
+          <p id="result" class="result-text" lang="ta" aria-live="polite" hidden></p>
+        </div>
+        <div class="result-footer"><span id="result-meta">Waiting for a recording</span><button id="download" type="button" class="download-button" disabled>↓ &nbsp; Download TXT</button></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

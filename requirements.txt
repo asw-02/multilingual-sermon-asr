@@ -1,0 +1,9 @@
+fastapi==0.115.12
+uvicorn[standard]==0.34.3
+faster-whisper==1.1.1
+ctranslate2==4.6.0
+transformers==4.53.3
+torch==2.7.1
+sentencepiece==0.2.0
+numpy>=1.24,<3
+huggingface-hub>=0.23,<1

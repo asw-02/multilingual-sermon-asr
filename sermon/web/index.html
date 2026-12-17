@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sermon Archive · Multilingual Sermon ASR</title><link rel="stylesheet" href="/assets/style.css"><script defer src="/assets/app.js"></script></head>
+<body>
+<header><nav><button id="home"><svg viewBox="0 0 40 40" width="36" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#125d55"/><path d="M8 20v4m6-11v17m6-23v26m6-20v17m6-10v4" stroke="#fff9eb" stroke-width="3" stroke-linecap="round"/></svg>Sermon Archive</button><span class="local">● &nbsp;Running locally</span><button class="primary" id="new">＋ New sermon</button></nav></header>
+<main>
+<section id="intro">
+<small>GERMAN &nbsp; / &nbsp; TAMIL</small><h1>One sermon, two languages.</h1>
+<p>Upload a recording to get a timestamped transcript, Bible references and a short summary in Tamil and German.</p>
+<button id="drop"><svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M24 33V7M14 17l10-10 10 10M6 29v8q0 4 4 4h28q4 0 4-4v-8"/></svg>
+<b>Drop your audio file here</b><span>or <u>choose a file</u></span><em>MP3, WAV, FLAC, M4A, OGG, AAC, Opus or WebM · up to 512 MB / 3 hours</em></button>
+<div id="models"></div></section>
+<input type="file" id="file" accept="audio/*,.opus,.m4a" hidden>
+<p id="alert" role="alert"></p>
+<section id="detail" hidden><button class="back">← All recordings</button><h1 id="title"></h1><div id="state" aria-live="polite"></div>
+<div id="result" hidden><div class="player"><audio controls preload="metadata"></audio><button id="print">Print / PDF</button></div>
+<div id="timeline"></div><div class="legend"><span>● Tamil</span><span>● German</span></div>
+<div id="warnings"></div>
+<div class="tabs"><button class="on">Overview</button><button>Transcript</button><button>Export</button></div>
+<section id="summary"></section>
+<section id="transcript" hidden><div class="tools"><input type="search" placeholder="Search transcript" aria-label="Search"><select aria-label="Language"><option value="">Both languages</option><option value="ta">Tamil</option><option value="de">German</option></select><label><input id="check" type="checkbox"> Needs review</label><label><input id="raw" type="checkbox"> Raw text</label></div><div id="lines"></div></section>
+<section id="exports" hidden></section>
+</div></section>
+<section id="archive"><h2>Recordings</h2><div id="jobs"></div></section>
+</main></body></html>

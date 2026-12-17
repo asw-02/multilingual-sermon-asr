@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#153831">
+  <title>Sermon ASR · Live translation</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <main class="layout">
+    <header class="page-header">
+      <div>
+        <p class="brand"><span class="brand-mark" aria-hidden="true">S</span> Sermon ASR</p>
+        <h1>Live translation</h1>
+        <p class="intro">Follow a Tamil sermon with live captions.</p>
+        <a class="page-link" href="/transcription">Transcribe a file →</a>
+      </div>
+      <span id="connection" class="pill" role="status">Connecting</span>
+    </header>
+
+    <section class="captions card" aria-labelledby="captions-title">
+      <div class="captions-header">
+        <div>
+          <h2 id="captions-title">Live captions</h2>
+          <span id="live" class="pill">Waiting for speech</span>
+        </div>
+        <div class="language-picker">
+          <label for="language">Caption language</label>
+          <select id="language">
+            <option value="de">German</option>
+            <option value="en">English</option>
+            <option value="es">Spanish</option>
+          </select>
+        </div>
+      </div>
+      <div class="caption-window">
+        <div id="caption-empty" class="caption-empty">
+          <span class="speech-icon" aria-hidden="true">···</span>
+          <p>The Tamil transcript and its translation will appear here.</p>
+        </div>
+        <div id="subtitles" role="log" aria-live="polite" aria-label="Tamil transcript and translation"></div>
+      </div>
+      <div class="caption-footer">
+        <span id="backlog" role="status">Waiting for connection</span>
+        <button type="button" id="clear-captions" class="clear-captions" disabled>Clear captions</button>
+      </div>
+    </section>
+
+    <section class="control card" aria-labelledby="control-title">
+      <h2 id="control-title">Broadcast settings</h2>
+      <div class="model-section">
+        <div class="model-heading">
+          <h3>Models</h3>
+          <span id="model" class="pill" role="status">Waiting for connection</span>
+        </div>
+        <p class="hint">Local processing · CPU (INT8)</p>
+        <label for="whisper">Transcription <span>· faster-whisper / IndicConformer</span></label>
+        <select id="whisper" disabled aria-describedby="whisper-hint"></select>
+        <p id="whisper-hint" class="hint"></p>
+
+        <label for="nllb">Translation <span>· NLLB-200</span></label>
+        <select id="nllb" disabled aria-describedby="nllb-hint"></select>
+        <p id="nllb-hint" class="hint"></p>
+
+        <button type="button" id="apply-models" class="secondary" disabled>Load models</button>
+        <p id="model-status" class="hint feedback" role="status">Choose a pair of models for the broadcast.</p>
+        <p id="active-models" class="hint active-models" hidden></p>
+      </div>
+      <div class="mic-section">
+        <h3>Microphone</h3>
+        <button type="button" id="start" class="primary" disabled>Start microphone</button>
+        <button type="button" id="stop" class="stop" hidden>Stop microphone</button>
+        <p id="speaker-status" class="hint feedback" role="status">Allow microphone access to start recording.</p>
+      </div>
+    </section>
+
+    <p class="footer">Automatic captions may contain errors.</p>
+  </main>
+</body>
+</html>
