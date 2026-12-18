@@ -2,7 +2,7 @@
 
 Transcribe a Tamil sermon and its live German interpretation from a single recording. The local web app produces a searchable transcript, Bible references linked to the audio, and a short summary in each language.
 
-[Windows setup](#windows) · [Linux setup](#linux) · [Live captions](docs/live-captions.md)
+[Screenshots](#screenshots) · [Windows setup](#windows) · [Linux setup](#linux) · [Live captions](docs/live-captions.md)
 
 ## Why split the recording?
 
@@ -12,11 +12,18 @@ A preacher speaks in Tamil. An interpreter repeats the message in German, someti
 
 The archive estimates who is speaking and which language they use. It keeps both versions in chronological order so you can listen to a difficult passage and compare the two accounts.
 
-## What you get
+## Screenshots
 
-1. **Overview** lists detected Bible references first. Select a timestamp to hear the source. The topic and short Tamil and German summaries follow. You can edit all four fields.
-2. **Transcript** shows segment timestamps. Search by text, filter by language, inspect the raw recognition output or select **Needs review** to check uncertain segments.
-3. **Export** offers Markdown, JSON, separate plain-text transcripts and combined or single-language SRT subtitles. Use **Print / PDF** for a printable copy.
+These screenshots show the running app with a fictional sermon, *The Good Shepherd*. The transcript and summaries are illustrative examples. Select any image to open it at full size.
+
+In **Overview**, select a timestamp next to a Bible reference to hear the passage. For example, Psalm 23:1 appears in Tamil at 00:12 and in German at 00:19. You can edit the topic and summary in both languages.
+
+[![Sermon overview with a two-color language timeline, two Bible references and side-by-side Tamil and German summaries](docs/screenshots/overview.png)](docs/screenshots/overview.png)
+
+| Upload and archive | Transcript | Export |
+| --- | --- | --- |
+| [![Drop an audio file or reopen a saved recording](docs/screenshots/upload.png)](docs/screenshots/upload.png) | [![Tamil and German transcript with the Tamil passage at 00:12 highlighted](docs/screenshots/transcript.png)](docs/screenshots/transcript.png) | [![Download options for the sermon, structured data and subtitles](docs/screenshots/export.png)](docs/screenshots/export.png) |
+| Drop a file into the browser or open a saved recording. | Search, filter by language, compare raw text or show segments marked **Needs review**. | Download Markdown, JSON, text or SRT subtitles. Use **Print / PDF** for a printable copy. |
 
 The interface is in English. The archive currently supports Tamil and German. The optional [microphone app](docs/live-captions.md) handles live Tamil input separately.
 
