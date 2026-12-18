@@ -9,6 +9,7 @@
 <p>Upload a recording to get a timestamped transcript, Bible references and a short summary in Tamil and German.</p>
 <button id="drop"><svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M24 33V7M14 17l10-10 10 10M6 29v8q0 4 4 4h28q4 0 4-4v-8"/></svg>
 <b>Drop your audio file here</b><span>or <u>choose a file</u></span><em>MP3, WAV, FLAC, M4A, OGG, AAC, Opus or WebM · up to 512 MB / 3 hours</em></button>
+<label id="backendLabel" hidden>German transcription model <select id="backend"><option value="whisper">Whisper</option><option value="parakeet">Parakeet TDT 0.6B v3</option></select></label>
 <div id="models"></div></section>
 <input type="file" id="file" accept="audio/*,.opus,.m4a" hidden>
 <p id="alert" role="alert"></p>
@@ -18,7 +19,7 @@
 <div id="warnings"></div>
 <div class="tabs"><button class="on">Overview</button><button>Transcript</button><button>Export</button></div>
 <section id="summary"></section>
-<section id="transcript" hidden><div class="tools"><input type="search" placeholder="Search transcript" aria-label="Search"><select aria-label="Language"><option value="">Both languages</option><option value="ta">Tamil</option><option value="de">German</option></select><label><input id="check" type="checkbox"> Needs review</label><label><input id="raw" type="checkbox"> Raw text</label></div><div id="lines"></div></section>
+<section id="transcript" hidden><div class="tools"><select id="view" aria-label="View"><option value="reading">Reading view</option><option value="parallel">Parallel view</option><option value="sentences">Sentences</option><option value="rows">Details</option></select><input type="search" placeholder="Search transcript" aria-label="Search"><select id="lang" aria-label="Language"><option value="">Both languages</option><option value="ta">Tamil</option><option value="de">German</option></select><label><input id="check" type="checkbox"> Needs review</label><label><input id="raw" type="checkbox"> Original (raw text)</label></div><p id="hint" class="meta"></p><div id="lines"></div></section>
 <section id="exports" hidden></section>
 </div></section>
 <section id="archive"><h2>Recordings</h2><div id="jobs"></div></section>

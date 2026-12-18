@@ -160,7 +160,8 @@ class IndicConformer:
         checkpoint = os.getenv("INDIC_CHECKPOINT", str(MODEL_DIR / "indicconformer-predigt-v2.nemo"))
         self.process = subprocess.Popen(
             ["docker", "run", "--rm", "-i", "--network", "none", "--mount",
-             f"type=bind,source={checkpoint},target=/model/best.nemo,readonly", "sermon-indicconformer:local"],
+             f"type=bind,source={checkpoint},target=/model/best.nemo,readonly",
+             "--mount", f"type=bind,source={ROOT / 'indic' / 'worker.py'},target=/opt/worker.py,readonly", "sermon-indicconformer:local"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             text=True, encoding="utf-8", bufsize=1,
         )
@@ -178,6 +179,7 @@ class IndicConformer:
         response = json.loads(line)
         if "error" in response:
             raise RuntimeError(response["error"])
+        self.word_starts = response.get("starts", [])
         return response["text"]
 
     def close(self):

@@ -2,7 +2,7 @@
 
 Transcribe a Tamil sermon and its live German interpretation from a single recording. The local web app produces a searchable transcript, Bible references linked to the audio, and a short summary in each language.
 
-[Screenshots](#screenshots) · [Windows setup](#windows) · [Linux setup](#linux) · [Live captions](docs/live-captions.md)
+[Screenshots](#screenshots) · [Architecture](#architecture) · [Windows setup](#windows) · [Linux setup](#linux) · [Live captions](docs/live-captions.md)
 
 ## Why split the recording?
 
@@ -10,11 +10,15 @@ A preacher speaks in Tamil. An interpreter repeats the message in German, someti
 
 ![Illustration of alternating Tamil speech and German interpretation on one timeline](docs/timeline.svg)
 
-The archive estimates who is speaking and which language they use. It keeps both versions in chronological order so you can listen to a difficult passage and compare the two accounts.
+A single word on screen can have two causes. The audio may have been cut at the wrong speaker change, or the transcript may have a period in the middle of a sentence. The archive checks both boundaries separately. You can always return to the original timed segments.
 
 ## Screenshots
 
 These screenshots show the running app with a fictional sermon, *The Good Shepherd*. The transcript and summaries are illustrative examples. Select any image to open it at full size.
+
+In **Transcript → Parallel view**, Tamil appears on the left and German on the right. The app pairs nearby turns by time. An interpreter may condense several sentences into one reply, so use the timestamps to check the match.
+
+[![Parallel view with timestamped Tamil and German turns from the fictional sermon](docs/screenshots/parallel.png)](docs/screenshots/parallel.png)
 
 In **Overview**, select a timestamp next to a Bible reference to hear the passage. For example, Psalm 23:1 appears in Tamil at 00:12 and in German at 00:19. You can edit the topic and summary in both languages.
 
@@ -29,34 +33,71 @@ The interface is in English. The archive currently supports Tamil and German. Th
 
 ## Architecture
 
+The V3 pipeline keeps separate records of the audio segments, the sentences and the reading paragraphs. A change to the reading layout leaves the original audio and ASR output available for review.
+
 ```mermaid
 flowchart TD
-    A["Recording · FFmpeg · 16 kHz mono"] --> B["Silero voice activity detection"]
-    B --> C["Whisper Small language scores"]
-    C --> D["WeSpeaker voice matching and boundary checks"]
-    D -->|Tamil with checkpoint| E["IndicConformer CTC"]
-    E --> F["Cadence-Fast punctuation"]
-    D -->|German or Tamil fallback| G["faster-whisper Large v3"]
-    F --> H["Timestamped bilingual transcript"]
-    G --> H
-    H --> I["Bible reference parser and verse checks"]
-    H --> J["Qwen3 14B via local Ollama"]
-    I --> K["Sermon Archive · review and export"]
-    J --> K
-    H --> K
+    A["Recording · FFmpeg · 16 kHz mono"] --> B["Silero VAD · speech intervals"]
+    B --> C["Whisper Small · language scores"]
+    B --> D["WeSpeaker · voice embeddings"]
+    C --> E["Group voices and refine speaker boundaries"]
+    D --> E
+    E --> F["Recheck language in context and group compatible clips"]
+    F -->|Tamil with checkpoint| G["IndicConformer CTC"]
+    F -->|German or Tamil fallback| H["faster-whisper Large v3"]
+    F -->|Optional German| I["Parakeet TDT 0.6B v3"]
+    G --> J["Second pass on selected clips · keep alternatives"]
+    H --> J
+    I --> J
+    J --> K["Timed segments · optional Cadence-Fast for Tamil"]
+    K --> L["Bible references with audio links"]
+    K --> M["Sentences from word timestamps"]
+    M --> N["Qwen3 14B · classify candidate boundaries"]
+    N --> O["Validate joins and preserve source timestamps"]
+    O --> P["Reading paragraphs and parallel view"]
+    O --> Q["Qwen3 14B · German summary and Tamil translation"]
+    L --> R["Local archive · review and export"]
+    P --> R
+    Q --> R
+    M -->|Chronological subtitles| R
 ```
 
-**Language and speaker matching.** Each language needs at least two clear examples of two seconds or more to form a voice profile. If the voices are sufficiently distinct, 1.5-second windows spaced at most 0.6 seconds apart help locate speaker changes. The pipeline moves each cut to a nearby quiet point and scores the resulting segments again. Without reliable profiles it uses language scores alone. A strong language prediction can override a conflicting voice match and trigger a review flag.
+### 1. Find speaker and language changes
 
-**Transcription.** The default setup uses Whisper for both languages. If you supply a Tamil IndicConformer checkpoint, the application sends Tamil segments to a local NeMo worker. Cadence-Fast inserts punctuation at existing word boundaries. Raw output stays available for comparison.
+[WeSpeaker](sermon/voices.py) groups similar voices within the recording. A reader and a preacher can both speak Tamil and still have different speaker labels. Each cluster needs at least three similar clips. With multiple clusters, overlapping windows spaced up to 300 ms apart locate speaker changes. The pipeline moves cuts toward quiet points and checks the resulting clips again. With too few examples it falls back to language-specific profiles or language detection alone.
 
-**References and summaries.** A separate parser matches book names, digits and spoken numbers in both languages. [Chapter and verse limits](sermon/books.json) cover 66 books using Schlachter 2000 numbering. Qwen3 takes notes from both transcripts, consolidates repeated ideas into a German summary and translates the title and summary into Tamil.
+[Language routing](sermon/routing.py) checks weak predictions against up to 16 seconds of surrounding speech. Clear changes limit the context window. A sensitive second pass looks for quiet speech in gaps of at least 1.2 seconds. Compatible clips in the same language can form a turn up to 18 seconds long.
 
-### What to review
+### 2. Transcribe each turn
 
-Speaker labels A and B apply only within a recording. Overlap, music, short interjections, additional speakers and code-switching can confuse the routing. The displayed score is the lowest Whisper language score in a merged segment. It is not a measured accuracy rate.
+| Language | Default | Optional |
+| --- | --- | --- |
+| Tamil | Whisper Large v3 | [IndicConformer CTC](#use-a-custom-tamil-checkpoint) with Cadence-Fast punctuation |
+| German | Whisper Large v3 | [Parakeet TDT 0.6B v3](#optional-german-model) |
 
-Check names, numbers, Bible references and summary details before sharing. Verse numbering varies by edition. The parser can miss allusions, and a valid verse number can still be wrong. Use the linked audio to verify it.
+[The speech pipeline](sermon/speech.py) gives Whisper a small [sermon vocabulary](sermon/vocabulary.json) and recently mentioned names. For very short, uncertain or empty clips, it can repeat decoding with a quarter second of silence at each edge. If the first transcript has words, a differing second result appears as an alternative in **Details**. An empty first pass can be filled from the retry.
+
+Cadence-Fast restores punctuation over up to 45 seconds of compatible Tamil speech. [Sentence splitting](sermon/sentences.py) uses approximate Whisper word times, Parakeet token times or IndicConformer CTC emissions. When timestamps are missing or a user edits the text, the app keeps the segment intact.
+
+### 3. Build a readable transcript
+
+[The sentence editor](sermon/reading.py) sends candidate boundaries from the same speaker and language to local Qwen3 14B. The model chooses whether to keep a break, join with a space or comma, or reconnect a hyphenated word. The app applies the changes, checks the character sequence and retains source IDs and timestamps. If a batch fails validation, unchecked lines stay separate.
+
+| Transcript control | Use it to |
+| --- | --- |
+| **Reading view** | Read connected sentences. During rapid exchanges, each speaker gets a paragraph with links to the original turns. |
+| **Parallel view** | Compare nearby Tamil and German passages side by side. |
+| **Sentences** | Follow the chronological sentence boundaries used for subtitles. |
+| **Details** | Check language scores, listen to short clips, inspect alternatives and correct text. |
+| **Original (raw text)** | Inspect the original ASR output before later punctuation and edits. |
+
+Markdown and plain text use reading paragraphs. SRT keeps chronological sentence timing. JSON includes all views and the underlying decisions. A link ending in `#JOB_ID@78` opens the transcript at 78 seconds. Upload an older recording again to process it with V3. Its earlier archive entry remains available for comparison.
+
+### 4. Check references and summarize
+
+[The reference parser](sermon/analysis.py) matches Bible book names and spoken numbers in both languages. It checks [chapter and verse limits](sermon/books.json) for 66 books using Schlachter 2000 numbering. The overview lists references before the topic and summaries. Qwen3 takes notes from both languages, writes a German summary and translates it into Tamil. The optional NLLB translator can handle the Tamil step.
+
+Before sharing, check the linked audio for names, numbers and Bible references. Speaker labels are local to the recording. Overlap, music and short interjections can still cause mistakes. The displayed score is the lowest Whisper language score in a merged segment. It does not measure transcript accuracy. Editing a segment refreshes references and flags the existing summary for review.
 
 ## Installation
 
@@ -112,6 +153,17 @@ docker build -t sermon-indicconformer:local indic
 python -m sermon.setup_models --indic
 ```
 
+### Optional German model
+
+Whisper remains the default. To compare [Parakeet TDT 0.6B v3](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx) on the same recording, run these commands inside the activated archive environment while online.
+
+```sh
+python -m pip install onnx-asr==0.13.0
+python -m sermon.setup_models --parakeet
+```
+
+Restart the archive and select **Parakeet TDT 0.6B v3** below the upload area. Each upload creates a separate entry. This INT8 ONNX version runs on CPU. Whisper still performs language checks and serves as the Tamil fallback.
+
 ### Configuration
 
 Set environment variables before launching the server.
@@ -123,6 +175,10 @@ Set environment variables before launching the server.
 | `SERMON_GPU` | Set to `1` for NVIDIA-enabled Ollama on Windows. On Linux use `docker compose -f compose.yaml -f compose.gpu.yaml up -d qwen`. |
 | `SERMON_DEVICE` | `cpu` or `cuda` for Whisper. CUDA needs compatible cuBLAS and cuDNN libraries. The Windows starter checks for local CUDA libraries. |
 | `SERMON_LID`, `SERMON_WHISPER` | `small` and `large-v3`. Cache other faster-whisper models before offline use. |
+| `SERMON_GERMAN` | `whisper` or `parakeet` as the initial upload selection. |
+| `SERMON_VOCAB` | Set to `0` to disable the Whisper sermon prompt and vocabulary hints. |
+| `SERMON_CONTEXT` | Local Ollama context in tokens. Defaults to 4096. |
+| `SERMON_QWEN_CPU` | Set to `1` to run Qwen on CPU if GPU resources are limited. Whisper keeps its own device setting. |
 | `SERMON_TRANSLATOR` | `qwen`. Set `nllb` to use the locally converted NLLB 1.3B model for Tamil summaries. See [model setup](docs/live-captions.md). |
 
 ### Storage and recovery
@@ -152,3 +208,5 @@ python -m sermon.evaluate .sermons/OLD_ID .sermons/NEW_ID ./alignment --probes .
 ```
 
 The optional probes file caches Whisper Large v3 language scores on fixed two-second windows. Use a different cache path for every recording. The report counts seconds assigned to Tamil, German or neither. High-confidence German probes outside aligned Tamil passages are a diagnostic proxy. Measure accuracy on manually labeled held-out audio before drawing conclusions about other recordings.
+
+For a corrected Tamil reference, install `rapidfuzz` and add `--text` to the evaluation command. Each usable line in `transcript.jsonl` needs a `text` field. The evaluator skips reference lines with a rejection reason and compares the remaining text to the full Tamil transcript. It counts single-word entries separately for raw segments, sentences, edited lines and reading paragraphs. Compare `ta_text` and `reading_ta` to isolate the effect of the boundary editor. The report also counts joins, second passes and alternatives. The sentence-ending F1 score checks whether a period, question mark or exclamation mark follows an exactly matched word after alignment. It does not distinguish the three marks. Unmatched words count toward word error rate and are excluded from this punctuation score. The matched words can differ between runs.

@@ -1,4 +1,5 @@
 """Single-process, localhost-only sermon archive."""
+import importlib.util
 import json
 import logging
 import os
@@ -15,6 +16,8 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import speech, analysis, punctuation, translate
 from .export import render
+from .sentences import sentences
+from . import reading
 
 ARCHIVE = speech.ROOT/".sermons"
 WEB = Path(__file__).parent/"web"
@@ -45,19 +48,29 @@ def read(path):
     return json.loads(path.read_text(encoding="utf8"))
 
 
-def settings():
+def parakeet_available():
+    return importlib.util.find_spec("onnx_asr") is not None and all(
+        (speech.MODELS/"parakeet-v3"/name).is_file()
+        for name in ("config.json","vocab.txt","nemo128.onnx","encoder-model.int8.onnx","decoder_joint-model.int8.onnx"))
+
+
+def settings(backend=None):
+    available = parakeet_available()
+    backend = backend or ("parakeet" if available and os.getenv("SERMON_GERMAN")=="parakeet" else "whisper")
     checkpoint = Path(os.getenv("INDIC_CHECKPOINT",speech.MODELS/"indic-v8.nemo"))
     indic = checkpoint.is_file()
     cadence = indic and (speech.MODELS/"cadence-models/Cadence-Fast/model.safetensors").exists()
     german = os.getenv("SERMON_WHISPER","large-v3")
-    return dict(indic=indic,cadence=cadence,voice=(speech.MODELS/"wespeaker.onnx").is_file(),
-                models=" · ".join(filter(None,["Whisper "+german,
+    engine = "Parakeet TDT 0.6B v3" if backend=="parakeet" else "Whisper "+german
+    return dict(backend=backend,parakeet=available,whisper=german,
+                indic=indic,cadence=cadence,voice=(speech.MODELS/"wespeaker.onnx").is_file(),
+                models=" · ".join(filter(None,[engine,
                   "IndicConformer "+checkpoint.stem if indic else "Tamil via Whisper",
                   "Cadence-Fast" if cadence else None,"NLLB" if translate.available() else None,
                   os.getenv("SERMON_QWEN","qwen3:14b-q4_K_M")])))
 
 
-def process(d,name,retry=False):
+def process(d,name,retry=False,backend=None):
     last=None
     def progress(p,t):
         nonlocal last
@@ -71,7 +84,7 @@ def process(d,name,retry=False):
             result["warnings"] = [s for s in result["warnings"] if not s.startswith("Qwen3")]
             result["models"] = result["models"].rsplit(" · ",1)[0]+" · "+os.getenv("SERMON_QWEN","qwen3:14b-q4_K_M")
         else:
-            config = settings()
+            config = settings(backend)
             progress(2,"Preparing audio")
             x = speech.decode(next(d.glob("source.*")))
             progress(5,"Detecting pauses")
@@ -79,7 +92,7 @@ def process(d,name,retry=False):
             save(d/"segments.json",rows)
             if config["indic"]:
                 os.environ.setdefault("INDIC_CHECKPOINT",str(speech.MODELS/"indic-v8.nemo"))
-            speech.transcribe(x,rows,progress,config["indic"])
+            speech.transcribe(x,rows,progress,config["indic"],config["backend"])
             result = dict(name=name,models=config["models"],duration=len(x)/speech.RATE,
                           rows=rows,warnings=[],summary=None,references=analysis.references(rows))
             save(d/"result.json",result)
@@ -91,11 +104,19 @@ def process(d,name,retry=False):
                     result["warnings"].append("Cadence-Fast stopped early. Raw text is still available.")
             elif config["indic"]:
                 result["warnings"].append("Cadence-Fast is missing. Tamil text has no punctuation.")
+            result.update(sentences=sentences(rows), pipeline=3)
             result["references"] = analysis.references(rows)
+            save(d/"result.json",result)
+        if result.get("pipeline")==3 and not result.get("editor",{}).get("complete"):
+            result["reading"],result["editor"] = reading.edit(result["sentences"],progress)
+            result["paragraphs"] = reading.paragraphs(result["reading"])
+            if not result["editor"]["complete"]:
+                result["warnings"].append("Qwen3 could only check some sentence boundaries. Unchecked lines are unchanged.")
             save(d/"result.json",result)
         try:
             progress(84,"Starting Qwen3")
-            result["summary"],result["references"] = analysis.summarize(result["rows"],progress)
+            result["summary"],_ = analysis.summarize(result.get("reading") or result["rows"],progress)
+            result.pop("summary_stale",None)
         except Exception:
             logging.exception("Qwen3")
             result["warnings"].append("Qwen3 could not complete the summary. Check Ollama and the model, then try again.")
@@ -108,12 +129,12 @@ def process(d,name,retry=False):
         active.discard(d.name)
 
 
-def enqueue(d,name,retry=False):
+def enqueue(d,name,retry=False,backend=None):
     if d.name in active:
         raise HTTPException(409,"Already processing.")
     active.add(d.name)
     save(d/"status.json",dict(name=name,state="queued",stage="Queued",progress=0))
-    POOL.submit(process,d,name,retry)
+    POOL.submit(process,d,name,retry,backend)
     return dict(id=d.name)
 
 
@@ -147,12 +168,16 @@ async def archive():
         key = path.parent.name
         if info["state"] in ("running","queued") and key not in active:
             info.update(state="error",stage="Processing interrupted.")
-        jobs.append(dict(id=key,available=(path.parent/"result.json").exists(),**info))
+        result_path = path.parent/"result.json"
+        jobs.append(dict(id=key,available=result_path.exists(),
+                         version=str(result_path.stat().st_mtime_ns) if result_path.exists() else "",**info))
     return dict(jobs=jobs,**settings())
 
 
 @app.post("/api")
-async def upload(request:Request,name:str):
+async def upload(request:Request,name:str,backend:str|None=None):
+    if backend not in (None,"whisper","parakeet") or (backend=="parakeet" and not parakeet_available()):
+        raise HTTPException(400,"This German speech model is unavailable.")
     ext = Path(name).suffix.lower()
     if ext not in (".mp3",".wav",".flac",".ogg",".m4a",".webm",".aac",".opus") or len(name)>240:
         raise HTTPException(400,"Unsupported audio format or file name too long.")
@@ -166,7 +191,7 @@ async def upload(request:Request,name:str):
                 f.write(data)
             if not f.tell():
                 raise HTTPException(400,"Empty file.")
-        return enqueue(d,name)
+        return enqueue(d,name,backend=backend)
     except BaseException:
         shutil.rmtree(d)
         raise
@@ -198,6 +223,45 @@ async def retry(d=Depends(job)):
     return enqueue(d,record["name"],True)
 
 
+@app.put("/api/{key}/rows/{row_id}")
+async def edit_row(row_id:int, fields:dict[str,str], d=Depends(job)):
+    if d.name in active:
+        raise HTTPException(409,"Still processing.")
+    record = read(d/"result.json")
+    row = next((r for r in record["rows"] if r["id"]==row_id),None)
+    if row is None:
+        raise HTTPException(404)
+    text = fields.get("text","").strip()
+    if not text or len(text)>5000:
+        raise HTTPException(400,"Enter 1 to 5,000 characters.")
+    if row["text"] != fields.get("original"):
+        raise HTTPException(409,"Text changed. Reload the page.")
+    if text != row["text"]:
+        row.setdefault("automatic_text",row["text"])
+        row.update(text=text, edited=True)
+        old_lines = record.get("sentences",[])
+        record["sentences"] = sentences(record["rows"])
+        if "reading" in record:
+            # Sentence IDs may shift after an edit. Invalidate affected labels.
+            previous = record["editor"]["decisions"]
+            keep = {}
+            old = {(a["start"],a["text"],b["start"],b["text"]):previous[str(a["id"])]
+                   for a,b in zip(old_lines,old_lines[1:]) if str(a["id"]) in previous}
+            lines = record["sentences"]
+            for a,b in zip(lines,lines[1:]):
+                key = (a["start"],a["text"],b["start"],b["text"])
+                if key in old and reading.candidate(a,b):
+                    keep[str(a["id"])] = old[key]
+            record["reading"] = reading.build(lines,keep)
+            record["paragraphs"] = reading.paragraphs(record["reading"])
+            count = sum(reading.candidate(a,b) for a,b in zip(lines,lines[1:]))
+            record["editor"] = dict(candidates=count,decisions=keep,complete=len(keep)==count)
+        record["references"] = analysis.references(record["rows"])
+        record["summary_stale"] = bool(record["summary"])
+        save(d/"result.json",record)
+    return record
+
+
 @app.put("/api/{key}/summary")
 async def edit(fields:dict[str,str],d=Depends(job)):
     if d.name in active:
@@ -207,7 +271,7 @@ async def edit(fields:dict[str,str],d=Depends(job)):
         raise HTTPException(400,"Complete all four fields with up to 5,000 characters each.")
     record=read(d/"result.json")
     record.setdefault("automatic_summary",record["summary"])
-    record.update(summary=fields,edited=True)
+    record.update(summary=fields,edited=True,summary_stale=False)
     save(d/"result.json",record)
     return record
 

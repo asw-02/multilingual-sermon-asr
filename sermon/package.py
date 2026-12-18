@@ -4,6 +4,8 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from .speech import ROOT
 
 FILES = [
+    "sermon/voices.py", "sermon/reading.py", "tests/test_reading.py",
+    "sermon/routing.py", "sermon/sentences.py", "sermon/vocabulary.json", "tests/test_context.py",
     ".gitignore",
     "README.md",
     "SermonArchive.cmd",
@@ -15,6 +17,7 @@ FILES = [
     "docs/live-captions.md",
     "docs/screenshots/export.png",
     "docs/screenshots/overview.png",
+    "docs/screenshots/parallel.png",
     "docs/screenshots/transcript.png",
     "docs/screenshots/upload.png",
     "docs/timeline.svg",

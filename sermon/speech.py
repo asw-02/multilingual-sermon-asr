@@ -3,6 +3,7 @@ import gc
 import os
 import subprocess
 from pathlib import Path
+from . import voices
 
 import numpy as np
 
@@ -97,6 +98,15 @@ def speaker_features(x, spans):
     return vectors
 
 
+def dense_windows(spans):
+    for i,(a,b) in enumerate(spans):
+        if b-a >= 1.65*RATE:
+            width = round((1.2 if b-a >= 2*RATE else .85)*RATE)
+            count = 1+int(np.ceil((b-a-width)/(.30*RATE)))
+            for t in np.linspace(a,b-width,count,dtype=int):
+                yield i,int(t),int(t)+width
+
+
 def voice_windows(spans):
     width = int(1.5*RATE)
     for i,(a,b) in enumerate(spans):
@@ -155,37 +165,79 @@ def refine(x,spans,centers,windows,features):
     return output
 
 
-def assign(spans, scores, vectors, centers=None):
+def assign(spans, scores, vectors, centers=None, audio=None, profiles=None):
+    from .routing import windows, resolve, turns
     if centers is None:
         centers = prototypes(spans,scores,vectors)
     affinity = vectors @ centers.T if centers is not None else None
-    rows = []
-    for i,(a,b) in enumerate(spans):
-        p = scores[i]
-        j = int(p.argmax())
-        voice = None
-        if affinity is not None and abs(np.diff(affinity[i])[0]) > .12 and affinity[i].max() > .25:
-            voice = int(affinity[i].argmax())
-        conflict = voice is not None and voice != j
-        if conflict and p[j] < .8:
-            j = voice
-        lang = ("ta","de")[j]
-        reliable_voice = (voice is not None and affinity[i,voice]>.53
-                          and abs(affinity[i,0]-affinity[i,1])>.30)
-        flag = bool((conflict and p[1-j]>.2) or (p[j]<.60 and not reliable_voice)
-                    or (conflict and voice!=j))
-        speaker = None if voice is None else ("A","B")[voice]
-        if (rows and rows[-1]["lang"] == lang and a-rows[-1]["b"] < RATE*.65
-                and b-rows[-1]["a"] < 18*RATE and rows[-1]["speaker"] == speaker):
-            rows[-1].update(b=b, review=rows[-1]["review"] or flag,
-                            confidence=min(rows[-1]["confidence"], round(float(p[j]),3)))
-        else:
-            rows.append(dict(a=a,b=b,lang=lang,speaker=speaker,review=flag,
-                             confidence=round(float(p[j]),3)))
-    for i,row in enumerate(rows):
-        row["review"] |= bool(row["b"]-row["a"] < RATE)
-        row.update(id=i+1,start=round(row.pop("a")/RATE,3),end=round(row.pop("b")/RATE,3))
-    return rows
+    if profiles is not None:
+        speakers, affinity = voices.evidence(vectors,profiles,spans,scores,RATE)
+    context = {}
+    if audio is not None:
+        candidates = dict(windows(spans, scores, affinity, RATE))
+        if candidates:
+            model = whisper(os.getenv("SERMON_WHISPER", "large-v3"))
+            unique = list(dict.fromkeys(candidates.values()))
+            lookup = {}
+            for offset in range(0,len(unique),4):
+                group = unique[offset:offset+4]
+                feats = np.stack([model.feature_extractor(audio[a:b], padding=30*RATE)[:,:3000] for a,b in group])
+                for span, result in zip(group,model.model.detect_language(model.encode(feats))):
+                    probs = dict(result)
+                    lookup[span] = [probs.get("<|ta|>",0.),probs.get("<|de|>",0.)]
+            context = {i:lookup[span] for i,span in candidates.items()}
+    parts = resolve(spans, scores, affinity, context, RATE)
+    if profiles is not None:
+        for part,speaker in zip(parts,speakers):
+            part["speaker"] = None if part["decision"]=="confirmed" else speaker
+    return turns(parts)
+
+
+def rescore(x, spans, scores, vectors, updated):
+    index = {span:i for i,span in enumerate(spans)}
+    extra = [s for s in updated if s not in index]
+    if not extra:
+        return spans,scores,vectors
+    index.update({s:len(spans)+i for i,s in enumerate(extra)})
+    order = [index[s] for s in updated]
+    scores = np.vstack([scores,language_scores(x,extra,lambda *_:None)])[order]
+    if vectors is not None:
+        vectors = np.vstack([vectors,speaker_features(x,extra)])[order]
+    return updated,scores,vectors
+
+
+def rapid_switches(x, spans, scores, vectors, centers):
+    """Check mixed voice embeddings again at 250 ms intervals."""
+    if centers is None:
+        return spans,scores,vectors
+    width = int(1.1*RATE)
+    windows = [(i,t,t+width) for i,((a,b),v) in enumerate(zip(spans,vectors@centers.T))
+               if b-a >= 3.5*RATE and max(v)>.38 and abs(v[0]-v[1])<.17
+               for t in range(a,b-width+1,RATE//4)]
+    if not windows:
+        return spans,scores,vectors
+    features = speaker_features(x,[(a,b) for _,a,b in windows])
+    refined = refine(x,spans,centers,windows,features)
+    return rescore(x,spans,scores,vectors,refined)
+
+
+def recover_gaps(x, spans, scores, vectors, centers, profiles=None):
+    """Retry long internal gaps with a fresh VAD state for quiet, distant readers."""
+    from faster_whisper.vad import get_speech_timestamps, VadOptions
+    options = VadOptions(threshold=.25, neg_threshold=.125, min_speech_duration_ms=350,
+                         min_silence_duration_ms=420, speech_pad_ms=100, max_speech_duration_s=12)
+    extra = []
+    for (_,a),(b,_) in zip(spans, spans[1:]):
+        if b-a < 1.2*RATE:
+            continue
+        for part in get_speech_timestamps(x[a:b], options):
+            start, end = a+int(part["start"]), a+int(part["end"])
+            if end-start >= .4*RATE:
+                extra.append((start,end))
+    spans,scores,vectors = rescore(x,spans,scores,vectors,sorted(spans+extra))
+    if profiles is None:
+        spans,scores,vectors = rapid_switches(x,spans,scores,vectors,centers)
+    return assign(spans,scores,vectors,centers,x,profiles)
 
 
 def segment(x, progress):
@@ -199,38 +251,109 @@ def segment(x, progress):
     progress(23,"Comparing speakers")
     vectors=speaker_features(x,spans)
     centers=prototypes(spans,scores,vectors)
-    if centers is not None:
-        windows=list(voice_windows(spans))
+    profiles=voices.profiles(spans,scores,vectors,RATE)
+    if profiles is not None or centers is not None:
+        windows=list(dense_windows(spans) if profiles is not None else voice_windows(spans))
         if windows:
             progress(24,"Finding speaker changes within segments")
             features=speaker_features(x,[(a,b) for _,a,b in windows])
-            refined=refine(x,spans,centers,windows,features)
+            refined = (voices.changes(x,spans,windows,features,profiles[0],RATE)
+                       if profiles is not None else refine(x,spans,centers,windows,features))
             if len(refined)>len(spans):
                 progress(26,"Checking language at new boundaries")
-                index={s:i for i,s in enumerate(spans)}
-                extra=[s for s in refined if s not in index]
-                index.update({s:len(spans)+i for i,s in enumerate(extra)})
-                order=[index[s] for s in refined]
-                scores=np.vstack([scores,language_scores(x,extra,lambda *_:None)])[order]
-                vectors=np.vstack([vectors,speaker_features(x,extra)])[order]
-                spans=refined
-    return assign(spans,scores,vectors,centers)
+                spans,scores,vectors = rescore(x,spans,scores,vectors,refined)
+    progress(27,"Checking quiet speech, rapid turns and context")
+    return recover_gaps(x,spans,scores,vectors,centers,profiles)
 
 
 def clip(x,r):
     return x[round(r["start"]*RATE):round(r["end"]*RATE)]
 
 
-def transcribe(x, rows, progress, indic):
-    model = whisper(os.getenv("SERMON_WHISPER","large-v3"))
+def vocabulary():
+    import json
+    from .analysis import NAMES
+    terms = json.loads(Path(__file__).with_name("vocabulary.json").read_text("utf8"))
+    pairs = list(NAMES.values()) + terms["names"]
+    return terms, pairs
+
+
+def decode_whisper(model, audio, lang, terms, pairs, history):
+    options = {}
+    if os.getenv("SERMON_VOCAB", "1") != "0":
+        index = int(lang=="ta")
+        recent = " ".join(history[-5:]).casefold()
+        active = [pair[index] for pair in pairs if pair[index].casefold() in recent]
+        options["hotwords"] = ", ".join(active[-4:] + terms[lang][:8])
+        if lang == "de":
+            options["initial_prompt"] = "Eine christliche Predigt mit Bibelzitaten."
+    parts, _ = model.transcribe(audio, language=lang, beam_size=5,
+                              condition_on_previous_text=False, temperature=0,
+                              word_timestamps=True, repetition_penalty=1.1, **options)
+    parts = list(parts)
+    text = " ".join(p.text.strip() for p in parts).strip()
+    words = [w for p in parts for w in (p.words or []) if w.word.strip()]
+    starts = [w.start for w in words]
+    if [w.word.strip() for w in words] != text.split():
+        starts = []
+    return text, starts
+
+
+def parakeet():
+    import onnx_asr
+    import onnxruntime as rt
+    options = rt.SessionOptions()
+    options.intra_op_num_threads = 4
+    return onnx_asr.load_model(path=MODELS/"parakeet-v3",quantization="int8",
+                               sess_options=options,providers=["CPUExecutionProvider"]).with_timestamps()
+
+
+def decode_parakeet(model, audio):
+    result = model.recognize(audio)
+    times = [round(t,3) for i,(piece,t) in enumerate(zip(result.tokens or [],result.timestamps or []))
+             if i==0 or piece.startswith(" ")]
+    text = result.text.strip()
+    return text, times if len(times)==len(text.split()) else []
+
+
+def recheck(row, audio, decode_again):
+    """Retry a weak short clip with silence at both edges, never another voice."""
+    if row["text"] and (len(audio) > 3*RATE or (not row["review"] and len(audio) > 1.5*RATE)):
+        return
+    pad = RATE//4
+    text, times = decode_again(np.pad(audio,pad))
+    row["rechecked"] = True
+    if text and not row["text"]:
+        row["first_pass"] = ""
+        row.update(text=text, starts=[round(max(0,min(t-.25,len(audio)/RATE)),3) for t in times],
+                   review=True)
+    elif text and text != row["text"]:
+        row.update(alternative=text,review=True)
+
+
+def transcribe(x, rows, progress, indic, backend=None):
+    use_parakeet = (backend or os.getenv("SERMON_GERMAN","whisper"))=="parakeet"
     items = [r for r in rows if r["lang"]=="de" or not indic]
+    model = whisper(os.getenv("SERMON_WHISPER","large-v3")) if not use_parakeet or not indic else None
+    german = parakeet() if use_parakeet else None
+    terms, pairs = vocabulary()
+    history = {"de": [], "ta": []}
     for i,r in enumerate(items):
-        progress(28+int(30*i/len(items)),f"Whisper · {i+1}/{len(items)}")
-        parts,_ = model.transcribe(clip(x,r), language=r["lang"], beam_size=3,
-                                   condition_on_previous_text=False,temperature=0,
-                                   without_timestamps=True, repetition_penalty=1.1)
-        r["text"] = " ".join(p.text.strip() for p in parts).strip()
-    del model
+        alternate = use_parakeet and r["lang"]=="de"
+        engine = "Parakeet" if alternate else "Whisper"
+        progress(28+int(30*i/len(items)),f"{engine} · {i+1}/{len(items)}")
+        previous = history[r["lang"]]
+        audio = clip(x,r)
+        if alternate:
+            r["text"], r["starts"] = decode_parakeet(german, audio)
+        else:
+            r["text"], r["starts"] = decode_whisper(model, audio, r["lang"], terms, pairs, previous)
+        if alternate:
+            recheck(r, audio, lambda padded: decode_parakeet(german,padded))
+        else:
+            recheck(r, audio, lambda padded: decode_whisper(model,padded,r["lang"],terms,pairs,previous))
+        previous.append(r["text"])
+    del model, german
     gc.collect()
     tamil = [r for r in rows if r["lang"]=="ta"]
     if tamil and indic:
@@ -241,6 +364,8 @@ def transcribe(x, rows, progress, indic):
             for i,r in enumerate(tamil):
                 progress(59+int(16*i/len(tamil)),f"IndicConformer · {i+1}/{len(tamil)}")
                 r["text"] = worker.transcribe(clip(x,r)).strip()
+                r["starts"] = worker.word_starts
+                recheck(r, clip(x,r), lambda padded: (worker.transcribe(padded).strip(),worker.word_starts))
         finally:
             worker.close()
     for r in rows:

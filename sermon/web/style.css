@@ -2,3 +2,26 @@
 @media(max-width:680px){nav,main{padding:0 15px}.local{display:none}.primary{margin-left:auto;padding:8px}#home{font-size:19px;gap:6px}#intro{padding-top:32px}.grid,.line{display:block}.item{flex-wrap:wrap;padding:14px}.item>button:first-child{min-width:100%}.tabs{gap:18px}.tools input[type=search]{min-width:100%}.line button{display:block}.badge{display:inline;margin-left:12px}.card{padding:16px}.player{flex-wrap:wrap}audio{min-width:100%}}
 @media print{header,#archive,.player,.tabs,.back,#timeline,.legend,.tools,#retry{display:none}body{background:white}.grid{display:block}.card,.line{break-inside:avoid;border:none;padding:4px}main{padding:0}}
 .editor textarea{display:block;width:100%;margin:5px 0 16px;font:inherit;border:1px solid #b6c8c0;border-radius:8px;padding:12px}.editor button{margin-right:16px}@media print{.edit{display:none}}
+.trace {font-size:13px;color:#526c66;margin-top:8px}
+.trace summary {cursor:pointer}
+.trace button {display:block;margin:6px 0;font-size:12px}
+.line .edit {font-size:13px;margin-top:8px;color:#125d55}
+.correction textarea {display:block;box-sizing:border-box;width:100%;font:inherit;margin-bottom:8px}
+.correction button+button {margin-left:12px}
+@media print {.trace,.edit {display:none}}
+#backendLabel:not([hidden]) {display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:18px;font-size:14px}
+
+.times{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.times button+button{font-size:12px;opacity:.85}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-radius:14px;background:white;border:1px solid #dfe5df;margin:12px 0;overflow:hidden}
+.side+.side{border-left:1px solid #dfe5df}
+.side>.meta{display:block;padding:14px}
+.parallel .line{display:block;border:none;margin:0;border-radius:0}
+.parallel .times{flex-direction:row;flex-wrap:wrap;align-items:baseline;margin-bottom:6px;gap:10px}
+.parallel .badge{display:inline;margin-left:10px}
+@media(max-width:680px){
+  .times{flex-direction:row;flex-wrap:wrap;gap:10px}
+  .pair{display:block}
+  .side+.side{border-left:0;border-top:1px solid #dfe5df}
+}
+@media print{.pair{break-inside:avoid}}

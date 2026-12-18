@@ -24,7 +24,31 @@ for i,stem in enumerate("இருப முப்ப நாற்ப ஐம்�
     NUMBERS[stem+"த்திமூன்றாம்"]=10*i+3
     NUMBERS[stem+"த்திநான்கு"]=10*i+4
 
+# Compound numbers commonly used when reading Psalms aloud.
+GERMAN_REMAINDERS = {name:value for name,value in NUMBERS.items()
+                     if name[0].isascii() and 0<value<100}
+for prefix in ("hundert","einhundert"):
+    NUMBERS[prefix]=100
+    NUMBERS.update({prefix+name:100+value for name,value in GERMAN_REMAINDERS.items()})
+NUMBERS.update({word:n for n,word in enumerate(
+    "முதலாவது இரண்டாவது மூன்றாவது நான்காவது ஐந்தாவது ஆறாவது ஏழாவது எட்டாவது ஒன்பதாவது பத்தாவது பதினொன்றாவது பன்னிரண்டாவது பதின்மூன்றாவது பதினான்காவது பதினைந்தாவது பதினாறாவது பதினேழாவது பதினெட்டாவது பத்தொன்பதாவது".split(),1)})
+NUMBERS.update({"பதிமூன்றாம்":13, "பதிமூன்றாவது":13, "ஆறுாவது":6})
+
+
 def numeric(text):
+    text = re.sub(r"(?i)\b((?:ein)?hundert) +([a-zäöüß]+)\b",
+                  lambda m:m[1]+m[2] if m[2].lower() in GERMAN_REMAINDERS else m[0],text)
+    text = re.sub(r"வசனத்திலிருந்து\s+", "bis ",text)
+    # ASR may separate all three parts of a Tamil ordinal.
+    def compound(m):
+        unit=NUMBERS.get(m[3])
+        if not unit or unit>9:
+            return m[0]
+        tens=NUMBERS[m[2]+"து"]
+        return str((100 if m[1] else 0)+tens+unit)
+    text = re.sub(r"(?:(நூற்று|நூற்ற|நூற்றில்)\s+)?(இருப|முப்ப|நாற்ப|ஐம்ப|அறுப|எழுப|எண்ப)த்தி?\s+([஀-௿]+)",
+                  compound,text)
+
     # Split Tamil tens followed by a separately transcribed ordinal or unit.
     text = re.sub(r"(இருப|முப்ப|நாற்ப|ஐம்ப|அறுப|எழுப|எண்ப)த்த\s+இரண்",r"\1த்திரண்",text)
     text = re.sub(r"த்தி\s+","த்தி",text.lower()).replace("த்திரரண்","த்திரண்")

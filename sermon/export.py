@@ -9,7 +9,10 @@ def stamp(t,ms=False):
 def render(result,kind):
     if kind=="json":
         return json.dumps(result,ensure_ascii=False,indent=2)
-    rows = [r for r in result["rows"] if r["text"] and
+    display = result.get("sentences") or result["rows"]
+    if not kind.endswith("srt"):
+        display = result.get("paragraphs") or result.get("reading") or display
+    rows = [r for r in display if r["text"] and
             ("." not in kind or kind.startswith(r["lang"]))]
     if kind.endswith("srt"):
         return "".join(f"{i}\n{stamp(r['start'],True)} --> {stamp(r['end'],True)}\n{r['text']}\n\n"
@@ -25,10 +28,14 @@ def render(result,kind):
         out.append("No references detected.")
     summary = result["summary"]
     if summary:
+        if result.get("summary_stale"):
+            out.append("The transcript changed after this summary was generated.")
         out.extend(["## "+summary["topic_de"]+" · "+summary["topic_ta"],
                     "Edited version" if result.get("edited") else "Automatic draft · review before sharing",
                     "### Tamil",summary["ta"],"### German",summary["de"]])
     out.extend(result["warnings"])
     out.append("## Transcript")
-    out.extend(f"**{stamp(r['start'])} · {r['lang'].upper()}** {r['text']}" for r in rows)
+    for row in rows:
+        times = ", ".join(stamp(t) for t in row.get("marks",[row["start"]]))
+        out.append(f"**{times} · {row['lang'].upper()}** {row['text']}")
     return "\n\n".join(out)

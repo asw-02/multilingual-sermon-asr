@@ -11,6 +11,7 @@ from .speech import MODELS
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--indic",action="store_true",help="Download Cadence-Fast for a custom .nemo checkpoint")
+    parser.add_argument("--parakeet",action="store_true",help="Parakeet TDT 0.6B v3 (INT8 ONNX)")
     args = parser.parse_args()
     MODELS.mkdir(exist_ok=True)
     for model in ["small","large-v3"]:
@@ -22,6 +23,11 @@ def main():
         if hashlib.sha256(src.read_bytes()).hexdigest()!="fe9ad5d8200b998ab627916b27e792f03f72b514867f8f60c79fff98fda6e395":
             raise ValueError("WeSpeaker checksum mismatch. Verify the source before use.")
         shutil.copyfile(src,path)
+    if args.parakeet:
+        snapshot_download("istupakov/parakeet-tdt-0.6b-v3-onnx",
+                          revision="12905fe4f1766394867ef901b8ef4673a1f4fe2b",
+                          local_dir=MODELS/"parakeet-v3",
+                          allow_patterns=["config.json","vocab.txt","nemo128.onnx","*.int8.onnx"])
     if args.indic:
         snapshot_download("ai4bharat/Cadence-Fast",revision="8971c5011e4fba5dcfbcac52744587d7da605534",
                           local_dir=MODELS/"cadence-models"/"Cadence-Fast",
