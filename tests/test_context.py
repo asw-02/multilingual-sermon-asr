@@ -71,7 +71,7 @@ def test_german_selection_validated_per_job(tmp_path,monkeypatch):
         assert c.post("/api?name=a.mp3&backend=other",content=b"x").status_code==400
         seen=[]
         monkeypatch.setattr(server,"parakeet_available",lambda:True)
-        monkeypatch.setattr(server,"enqueue",lambda d,name,backend:seen.append(backend))
+        monkeypatch.setattr(server,"enqueue",lambda d,name,backend,tamil=None:seen.append(backend))
         for engine in ("parakeet","whisper"):
             assert c.post("/api?name=a.mp3&backend="+engine,content=b"audio").is_success
         assert seen==["parakeet","whisper"]

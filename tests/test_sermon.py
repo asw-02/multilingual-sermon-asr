@@ -143,6 +143,7 @@ def test_reject(api):
 
 
 def test_archive(api,monkeypatch):
+    monkeypatch.setenv("SERMON_TAMIL", "whisper")
     monkeypatch.setattr(speech,"decode",lambda path:np.zeros(48000))
     monkeypatch.setattr(speech,"segment",lambda *a:[row("Johannes 3,16"),row("தமிழ்",2,"ta")])
     monkeypatch.setattr(speech,"transcribe",lambda *a:None)

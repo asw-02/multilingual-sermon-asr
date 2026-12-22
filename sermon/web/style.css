@@ -9,7 +9,8 @@
 .correction textarea {display:block;box-sizing:border-box;width:100%;font:inherit;margin-bottom:8px}
 .correction button+button {margin-left:12px}
 @media print {.trace,.edit {display:none}}
-#backendLabel:not([hidden]) {display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:18px;font-size:14px}
+#tamilLabel select{max-width:100%}
+#tamilLabel:not([hidden]),#backendLabel:not([hidden]) {display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:18px;font-size:14px}
 
 .times{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 .times button+button{font-size:12px;opacity:.85}

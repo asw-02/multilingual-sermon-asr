@@ -34,3 +34,5 @@ raw_data/
 *.key
 transcript_*.txt
 transkript_*.txt
+
+/.models/

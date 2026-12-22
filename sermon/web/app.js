@@ -30,7 +30,7 @@ function openJob(id){
 async function upload(file){
   if(!file)return;
   $("#alert").textContent="Saving file locally …";
-  try{const item=await request("?name="+encodeURIComponent(file.name)+"&backend="+$("#backend").value,"POST",file);openJob(item.id)}
+  try{const item=await request("?name="+encodeURIComponent(file.name)+"&backend="+$("#backend").value+($("#tamil").value?"&tamil="+encodeURIComponent($("#tamil").value):""),"POST",file);openJob(item.id)}
   catch(e){error(e)}
   $("#file").value="";
 }
@@ -132,6 +132,7 @@ function transcript(){
     if(detailed){
       const meta=el("details","","trace");
       meta.append(el("summary",button.title));
+      if(row.decoder)meta.append(el("p","V11 E3 · "+row.decoder+" · "+row.device.toUpperCase(),"meta"));
       if(row.alternative)meta.append(el("p","Second pass · "+row.alternative,"meta"));
       for(const p of row.parts||[]){
         const score=pair=>["TA","DE"].map((k,i)=>k+" "+(100*pair[i]).toFixed(1)+"%").join(" · ");
@@ -231,13 +232,29 @@ async function refresh(){
   try{
     const data=await request();if(t!==tick)return;
     if(!$("#backend").dataset.ready){
+      $("#tamil").replaceChildren(...Object.entries(data.tamil_models).map(([v,label])=>{
+        const option=el("option",label);option.value=v;return option;
+      }));
+      $("#tamil").value=data.tamil;
+      $("#tamilLabel").hidden=false;
       $("#backendLabel").hidden=!data.parakeet;
       $("#backend").options[0].textContent="Whisper "+data.whisper;
       $("#backend").value=data.backend;
       $("#backend").dataset.ready="1";
     }
-    const modelList=data.parakeet?data.models.split(" · ").slice(1).join(" · "):data.models;
-    $("#models").textContent=modelList+(data.voice?" · WeSpeaker":" · speaker matching off");
+    const showModels=()=>{
+      const ta=$("#tamil").value;
+      $("#models").textContent=[
+        $("#backend").selectedOptions[0]?.textContent,
+        "TA · "+data.tamil_models[ta],
+        ta!=="whisper"&&data.has_cadence?"Cadence-Fast":"",
+        data.models.includes(" · NLLB · ")?"NLLB":"",
+        data.models.split(" · ").at(-1),
+        data.voice?"WeSpeaker":"speaker matching off"
+      ].filter(Boolean).join(" · ");
+    };
+    $("#tamil").onchange=$("#backend").onchange=showModels;
+    showModels();
     jobs=data.jobs;
     if(!current){
       if(last===JSON.stringify(jobs))return;last=JSON.stringify(jobs);
@@ -279,6 +296,10 @@ async function refresh(){
         jump=null;
       }
       if(job.state==="done")$("#state").textContent=clock(d.duration)+" · "+d.rows.length+" segments · "+d.rows.filter(r=>r.review).length+" to review";
+      if(job.state==="done"&&d.tamil_backend==="v11"){
+        const counts=["sermon","general"].filter(profile=>d.rows.some(r=>r.decoder===profile)).map(profile=>d.rows.filter(r=>r.decoder===profile).length+" "+profile);
+        $("#state").append(" · V11 E3 · "+counts.join(" / "));
+      }
       if(busy)$("#result").querySelectorAll("button.primary,.edit").forEach(n=>n.remove());
     }
   }catch(e){error(e)}

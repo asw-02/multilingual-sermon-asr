@@ -9,6 +9,7 @@
 <p>Upload a recording to get a timestamped transcript, Bible references and a short summary in Tamil and German.</p>
 <button id="drop"><svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M24 33V7M14 17l10-10 10 10M6 29v8q0 4 4 4h28q4 0 4-4v-8"/></svg>
 <b>Drop your audio file here</b><span>or <u>choose a file</u></span><em>MP3, WAV, FLAC, M4A, OGG, AAC, Opus or WebM · up to 512 MB / 3 hours</em></button>
+<label id="tamilLabel" hidden>Tamil transcription model <select id="tamil"></select></label>
 <label id="backendLabel" hidden>German transcription model <select id="backend"><option value="whisper">Whisper</option><option value="parakeet">Parakeet TDT 0.6B v3</option></select></label>
 <div id="models"></div></section>
 <input type="file" id="file" accept="audio/*,.opus,.m4a" hidden>

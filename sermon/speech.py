@@ -316,25 +316,30 @@ def decode_parakeet(model, audio):
     return text, times if len(times)==len(text.split()) else []
 
 
+def needs_retry(row, audio):
+    return not row["text"] or len(audio) <= (3 if row["review"] else 1.5)*RATE
+
+
 def recheck(row, audio, decode_again):
     """Retry a weak short clip with silence at both edges, never another voice."""
-    if row["text"] and (len(audio) > 3*RATE or (not row["review"] and len(audio) > 1.5*RATE)):
-        return
-    pad = RATE//4
-    text, times = decode_again(np.pad(audio,pad))
+    if needs_retry(row,audio):
+        apply_retry(row,len(audio),*decode_again(np.pad(audio,RATE//4)))
+
+
+def apply_retry(row, samples, text, times):
     row["rechecked"] = True
     if text and not row["text"]:
         row["first_pass"] = ""
-        row.update(text=text, starts=[round(max(0,min(t-.25,len(audio)/RATE)),3) for t in times],
+        row.update(text=text, starts=[round(max(0,min(t-.25,samples/RATE)),3) for t in times],
                    review=True)
     elif text and text != row["text"]:
         row.update(alternative=text,review=True)
 
 
-def transcribe(x, rows, progress, indic, backend=None):
+def transcribe(x, rows, progress, indic, backend=None, tamil_backend=None):
     use_parakeet = (backend or os.getenv("SERMON_GERMAN","whisper"))=="parakeet"
     items = [r for r in rows if r["lang"]=="de" or not indic]
-    model = whisper(os.getenv("SERMON_WHISPER","large-v3")) if not use_parakeet or not indic else None
+    model = whisper(os.getenv("SERMON_WHISPER","large-v3")) if items and (not use_parakeet or not indic) else None
     german = parakeet() if use_parakeet else None
     terms, pairs = vocabulary()
     history = {"de": [], "ta": []}
@@ -356,9 +361,13 @@ def transcribe(x, rows, progress, indic, backend=None):
     del model, german
     gc.collect()
     tamil = [r for r in rows if r["lang"]=="ta"]
-    if tamil and indic:
+    if tamil and indic and tamil_backend=="v11":
+        from .tamil import transcribe_v11
+        transcribe_v11(x,tamil,progress)
+    elif tamil and indic:
         from app import IndicConformer
         progress(58,"Starting IndicConformer")
+        os.environ.setdefault("INDIC_CHECKPOINT",str(MODELS/"indic-v8.nemo"))
         worker = IndicConformer()
         try:
             for i,r in enumerate(tamil):

@@ -43,6 +43,9 @@ flowchart TD
     C --> E["Group voices and refine speaker boundaries"]
     D --> E
     E --> F["Recheck language in context and group compatible clips"]
+    F -->|Tamil V11 E3| V["ONNX Runtime · IndicConformer CTC"]
+    V --> W["Sermon Only · KenLM 5-gram · Beam 50"]
+    W --> J
     F -->|Tamil with checkpoint| G["IndicConformer CTC"]
     F -->|German or Tamil fallback| H["faster-whisper Large v3"]
     F -->|Optional German| I["Parakeet TDT 0.6B v3"]
@@ -72,7 +75,7 @@ flowchart TD
 
 | Language | Default | Optional |
 | --- | --- | --- |
-| Tamil | Whisper Large v3 | [IndicConformer CTC](#use-a-custom-tamil-checkpoint) with Cadence-Fast punctuation |
+| Tamil | [V11 E3 Sermon Only](#offline-v11-e3-sermon-only) when installed | Whisper Large v3 or [IndicConformer CTC](#use-a-custom-tamil-checkpoint) with Cadence-Fast punctuation |
 | German | Whisper Large v3 | [Parakeet TDT 0.6B v3](#optional-german-model) |
 
 [The speech pipeline](sermon/speech.py) gives Whisper a small [sermon vocabulary](sermon/vocabulary.json) and recently mentioned names. For very short, uncertain or empty clips, it can repeat decoding with a quarter second of silence at each edge. If the first transcript has words, a differing second result appears as an alternative in **Details**. An empty first pass can be filled from the retry.
@@ -134,6 +137,28 @@ HF_HUB_OFFLINE=1 python -m uvicorn sermon.server:app --host 127.0.0.1 --port 876
 ```
 
 Open [Sermon Archive](http://127.0.0.1:8765) and drop in an MP3, WAV, FLAC, M4A, OGG, AAC, Opus or WebM file. The limits are 512 MB and three hours per recording. Run a single server worker. Recordings are processed one at a time.
+
+### Offline V11 E3 Sermon Only
+
+[Request access](https://huggingface.co/Asw02/SriLankanTamilChristianSermon-ASR) · [Browser demo](https://huggingface.co/spaces/Asw02/SriLankanTamilChristianSermon-ASR) · [Training and scoring](https://github.com/asw-02/tamil-asr-finetuning) · [Archive app](https://github.com/asw-02/multilingual-sermon-asr)
+
+![Offline recognition with ONNX Runtime, Tamil CTC and the fixed KenLM sermon decoder](docs/v11-offline.png)
+
+After manual approval, activate a Python 3.11 environment in the repository root. Sign in with the approved Hugging Face account. Keep your read token outside the project. Run the installer once with network access before setting offline mode.
+
+```sh
+python -m pip install "huggingface_hub>=1,<3"
+hf auth login
+python setup_v11.py
+python -m pip install -r .models/indic-v11-sermon/requirements.txt
+python -X utf8 .models/indic-v11-sermon/transcribe.py sermon.mp3 -o sermon.txt
+```
+
+The installer fetches the pinned ONNX export, tokenizer, KenLM 5-gram, Python decoder, scripts and license files. It checks SHA-256 and skips verified files. No NeMo checkpoint or compiler is required. Use a separate directory for older Auto models. The decoder uses beam width 50, LM weight 0.7 and insertion bonus 1.8 on every Tamil segment.
+
+The [demo](https://huggingface.co/spaces/Asw02/SriLankanTamilChristianSermon-ASR) processes 1–60 seconds locally, up to 15 MB. Above 30 seconds it splits at quiet points. For a direct comparison, use the same mono 16 kHz PCM16 WAV of 1–30 seconds and run `python -X utf8 .models/indic-v11-sermon/inference.py clip.wav`. Compare the raw text before punctuation. Long recordings can differ because the archive, browser and command line choose boundaries differently.
+
+Restart the archive after installation. Choose **V11 E3 · Sermon Only** for Tamil. The archive prefers the installed V11 backend unless overridden by an explicit checkpoint or `SERMON_TAMIL`. Without V11 it uses a configured checkpoint or Whisper. Set `SERMON_V11_DIR` to install and load a different folder. Adjust the script paths above to match. The archive reads the selected model per upload and keeps previous transcripts intact. The optional live captions app is independent.
 
 ### Use a custom Tamil checkpoint
 

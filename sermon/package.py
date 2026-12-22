@@ -4,6 +4,8 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from .speech import ROOT
 
 FILES = [
+    "indic/alignment.py", "indic/v11_worker.py", "sermon/tamil.py", "tests/test_v11.py",
+    "setup_v11.py", "docs/v11-offline.png",
     "sermon/voices.py", "sermon/reading.py", "tests/test_reading.py",
     "sermon/routing.py", "sermon/sentences.py", "sermon/vocabulary.json", "tests/test_context.py",
     ".gitignore",

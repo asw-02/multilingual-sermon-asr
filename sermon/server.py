@@ -17,7 +17,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import speech, analysis, punctuation, translate
 from .export import render
 from .sentences import sentences
-from . import reading
+from . import reading, tamil as tamil_models
 
 ARCHIVE = speech.ROOT/".sermons"
 WEB = Path(__file__).parent/"web"
@@ -54,23 +54,25 @@ def parakeet_available():
         for name in ("config.json","vocab.txt","nemo128.onnx","encoder-model.int8.onnx","decoder_joint-model.int8.onnx"))
 
 
-def settings(backend=None):
+def settings(backend=None,tamil=None):
     available = parakeet_available()
     backend = backend or ("parakeet" if available and os.getenv("SERMON_GERMAN")=="parakeet" else "whisper")
-    checkpoint = Path(os.getenv("INDIC_CHECKPOINT",speech.MODELS/"indic-v8.nemo"))
-    indic = checkpoint.is_file()
-    cadence = indic and (speech.MODELS/"cadence-models/Cadence-Fast/model.safetensors").exists()
+    selected,choices = tamil_models.selection(speech.MODELS,tamil)
+    indic = selected!="whisper"
+    has_cadence = (speech.MODELS/"cadence-models/Cadence-Fast/model.safetensors").exists()
+    cadence = indic and has_cadence
     german = os.getenv("SERMON_WHISPER","large-v3")
     engine = "Parakeet TDT 0.6B v3" if backend=="parakeet" else "Whisper "+german
     return dict(backend=backend,parakeet=available,whisper=german,
+                tamil=selected,tamil_models=choices,has_cadence=has_cadence,
                 indic=indic,cadence=cadence,voice=(speech.MODELS/"wespeaker.onnx").is_file(),
                 models=" · ".join(filter(None,[engine,
-                  "IndicConformer "+checkpoint.stem if indic else "Tamil via Whisper",
+                  choices[selected] if indic else "Tamil via Whisper",
                   "Cadence-Fast" if cadence else None,"NLLB" if translate.available() else None,
                   os.getenv("SERMON_QWEN","qwen3:14b-q4_K_M")])))
 
 
-def process(d,name,retry=False,backend=None):
+def process(d,name,retry=False,backend=None,tamil=None):
     last=None
     def progress(p,t):
         nonlocal last
@@ -84,16 +86,15 @@ def process(d,name,retry=False,backend=None):
             result["warnings"] = [s for s in result["warnings"] if not s.startswith("Qwen3")]
             result["models"] = result["models"].rsplit(" · ",1)[0]+" · "+os.getenv("SERMON_QWEN","qwen3:14b-q4_K_M")
         else:
-            config = settings(backend)
+            config = settings(backend,tamil)
             progress(2,"Preparing audio")
             x = speech.decode(next(d.glob("source.*")))
             progress(5,"Detecting pauses")
             rows = speech.segment(x,progress)
             save(d/"segments.json",rows)
-            if config["indic"]:
-                os.environ.setdefault("INDIC_CHECKPOINT",str(speech.MODELS/"indic-v8.nemo"))
-            speech.transcribe(x,rows,progress,config["indic"],config["backend"])
+            speech.transcribe(x,rows,progress,config["indic"],config["backend"],config["tamil"])
             result = dict(name=name,models=config["models"],duration=len(x)/speech.RATE,
+                          tamil_backend=config["tamil"],
                           rows=rows,warnings=[],summary=None,references=analysis.references(rows))
             save(d/"result.json",result)
             if config["cadence"]:
@@ -129,12 +130,12 @@ def process(d,name,retry=False,backend=None):
         active.discard(d.name)
 
 
-def enqueue(d,name,retry=False,backend=None):
+def enqueue(d,name,retry=False,backend=None,tamil=None):
     if d.name in active:
         raise HTTPException(409,"Already processing.")
     active.add(d.name)
     save(d/"status.json",dict(name=name,state="queued",stage="Queued",progress=0))
-    POOL.submit(process,d,name,retry,backend)
+    POOL.submit(process,d,name,retry,backend,tamil)
     return dict(id=d.name)
 
 
@@ -175,7 +176,9 @@ async def archive():
 
 
 @app.post("/api")
-async def upload(request:Request,name:str,backend:str|None=None):
+async def upload(request:Request,name:str,backend:str|None=None,tamil:str|None=None):
+    if tamil is not None and tamil not in tamil_models.options(speech.MODELS):
+        raise HTTPException(400,"Tamil model unavailable.")
     if backend not in (None,"whisper","parakeet") or (backend=="parakeet" and not parakeet_available()):
         raise HTTPException(400,"This German speech model is unavailable.")
     ext = Path(name).suffix.lower()
@@ -191,7 +194,7 @@ async def upload(request:Request,name:str,backend:str|None=None):
                 f.write(data)
             if not f.tell():
                 raise HTTPException(400,"Empty file.")
-        return enqueue(d,name,backend=backend)
+        return enqueue(d,name,backend=backend,tamil=tamil)
     except BaseException:
         shutil.rmtree(d)
         raise
