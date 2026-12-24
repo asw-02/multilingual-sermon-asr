@@ -141,3 +141,44 @@ def test_summary_rejects_new_verse_numbers(monkeypatch):
     monkeypatch.setattr(analysis.httpx.Client,"post",reply)
     assert analysis.ask("Summarize",source)=="Gott sorgt für die Armen."
     assert len(prompts)==2 and "Omit all verse numbers" in prompts[1]
+
+
+def test_german_default_and_override(monkeypatch):
+    monkeypatch.delenv("SERMON_GERMAN", raising=False)
+    monkeypatch.setattr(server, "parakeet_available", lambda: True)
+    assert server.settings()["backend"] == "parakeet"
+    assert server.settings("whisper")["backend"] == "whisper"
+    monkeypatch.setenv("SERMON_GERMAN", "whisper")
+    assert server.settings()["backend"] == "whisper"
+    assert server.settings("parakeet")["backend"] == "parakeet"
+    monkeypatch.delenv("SERMON_GERMAN")
+    monkeypatch.setattr(server, "parakeet_available", lambda: False)
+    assert server.settings()["backend"] == "whisper"
+
+
+def test_german_recovery(monkeypatch):
+    monkeypatch.delenv("SERMON_GERMAN", raising=False)
+    loads = []
+    def fail(*args):
+        raise RuntimeError("model unavailable")
+
+    def run(backend=None):
+        rows = [dict(lang="de",start=i*2,end=i*2+2,review=False) for i in range(2)]
+        speech.transcribe(np.zeros(4*speech.RATE),rows,lambda *args: None,True,backend)
+        return [(r["asr_engine"],r["raw"]) for r in rows]
+
+    monkeypatch.setattr(speech,"whisper",lambda name: loads.append(name) or object())
+    monkeypatch.setattr(speech,"decode_whisper",lambda *args: ("W",[]))
+    monkeypatch.setattr(speech,"parakeet",object)
+    monkeypatch.setattr(speech,"decode_parakeet",lambda *args: ("P",[]))
+    assert run() == [("parakeet","P")]*2
+    assert not loads
+    replies = iter(["","","P"])
+    monkeypatch.setattr(speech,"decode_parakeet",lambda *args: (next(replies),[]))
+    assert run() == [("whisper","W"),("parakeet","P")]
+    monkeypatch.setattr(speech,"decode_parakeet",fail)
+    assert run() == [("whisper","W")]*2
+    monkeypatch.setattr(speech,"parakeet",fail)
+    assert run() == [("whisper","W")]*2
+    assert run("whisper") == [("whisper","W")]*2
+    assert len(loads) == 4

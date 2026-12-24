@@ -1,5 +1,6 @@
 """Local speech processing. Internal positions are 16 kHz sample offsets."""
 import gc
+import logging
 import os
 import subprocess
 from pathlib import Path
@@ -26,9 +27,29 @@ def decode(path):
     return np.frombuffer(p.stdout, "<i2").astype("float32") / 32768
 
 
-def whisper(name):
-    from faster_whisper import WhisperModel
+_cudnn_handles = {}
+
+
+def _whisper_device():
     device = os.getenv("SERMON_DEVICE", "cpu")
+    directory = os.getenv("SERMON_CUDNN_DIR")
+    if os.name == "nt" and device == "cuda" and directory and directory not in _cudnn_handles:
+        # CTranslate2 can abort the process on delayed cuDNN load failures.
+        import ctypes
+        try:
+            handle = os.add_dll_directory(directory)
+            libs = [ctypes.WinDLL(str(Path(directory) / f"cudnn{part}64_9.dll"))
+                    for part in ("", "_ops", "_cnn", "_graph")]
+            _cudnn_handles[directory] = (handle, libs)
+        except OSError:
+            logging.warning("cuDNN unavailable. Running Whisper on CPU.", exc_info=True)
+            return "cpu"
+    return device
+
+
+def whisper(name):
+    device = _whisper_device()
+    from faster_whisper import WhisperModel
     cache = MODELS / ("models--Systran--faster-whisper-" + name) / "snapshots"
     local = next(cache.glob("*/model.bin"), None)
     return WhisperModel(str(local.parent) if local else name, device=device,
@@ -337,26 +358,42 @@ def apply_retry(row, samples, text, times):
 
 
 def transcribe(x, rows, progress, indic, backend=None, tamil_backend=None):
-    use_parakeet = (backend or os.getenv("SERMON_GERMAN","whisper"))=="parakeet"
+    prefer = (backend or os.getenv("SERMON_GERMAN","parakeet"))=="parakeet"
     items = [r for r in rows if r["lang"]=="de" or not indic]
-    model = whisper(os.getenv("SERMON_WHISPER","large-v3")) if items and (not use_parakeet or not indic) else None
-    german = parakeet() if use_parakeet else None
+    model = german = None
+    if prefer and any(r["lang"]=="de" for r in items):
+        try:
+            german = parakeet()
+        except Exception:
+            logging.exception("Parakeet unavailable. Switching to Whisper for this recording.")
     terms, pairs = vocabulary()
     history = {"de": [], "ta": []}
     for i,r in enumerate(items):
-        alternate = use_parakeet and r["lang"]=="de"
+        lang = r["lang"]
+        alternate = german is not None and lang=="de"
         engine = "Parakeet" if alternate else "Whisper"
         progress(28+int(30*i/len(items)),f"{engine} · {i+1}/{len(items)}")
-        previous = history[r["lang"]]
+        previous = history[lang]
         audio = clip(x,r)
         if alternate:
-            r["text"], r["starts"] = decode_parakeet(german, audio)
-        else:
-            r["text"], r["starts"] = decode_whisper(model, audio, r["lang"], terms, pairs, previous)
-        if alternate:
-            recheck(r, audio, lambda padded: decode_parakeet(german,padded))
-        else:
-            recheck(r, audio, lambda padded: decode_whisper(model,padded,r["lang"],terms,pairs,previous))
+            candidate = r.copy()
+            try:
+                candidate["text"], candidate["starts"] = decode_parakeet(german, audio)
+                recheck(candidate, audio, lambda padded: decode_parakeet(german,padded))
+            except Exception:
+                logging.exception("Parakeet failed. Switching to Whisper for this recording.")
+                german = None
+            else:
+                if candidate["text"].strip():
+                    r.update(candidate,asr_engine="parakeet")
+                    previous.append(r["text"])
+                    continue
+        if model is None:
+            model = whisper(os.getenv("SERMON_WHISPER","large-v3"))
+        if lang=="de":
+            r["asr_engine"] = "whisper"
+        r["text"], r["starts"] = decode_whisper(model, audio, lang, terms, pairs, previous)
+        recheck(r, audio, lambda padded: decode_whisper(model,padded,lang,terms,pairs,previous))
         previous.append(r["text"])
     del model, german
     gc.collect()

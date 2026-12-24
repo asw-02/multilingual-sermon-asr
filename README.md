@@ -47,8 +47,8 @@ flowchart TD
     V --> W["Sermon Only · KenLM 5-gram · Beam 50"]
     W --> J
     F -->|Tamil with checkpoint| G["IndicConformer CTC"]
-    F -->|German or Tamil fallback| H["faster-whisper Large v3"]
-    F -->|Optional German| I["Parakeet TDT 0.6B v3"]
+    F -->|German fallback or Tamil fallback| H["faster-whisper Large v3"]
+    F -->|German default| I["Parakeet TDT 0.6B v3"]
     G --> J["Second pass on selected clips · keep alternatives"]
     H --> J
     I --> J
@@ -76,7 +76,7 @@ flowchart TD
 | Language | Default | Optional |
 | --- | --- | --- |
 | Tamil | [V11 E3 Sermon Only](#offline-v11-e3-sermon-only) when installed | Whisper Large v3 or [IndicConformer CTC](#use-a-custom-tamil-checkpoint) with Cadence-Fast punctuation |
-| German | Whisper Large v3 | [Parakeet TDT 0.6B v3](#optional-german-model) |
+| German | [Parakeet TDT 0.6B v3](#german-speech-recognition) | Whisper Large v3 |
 
 [The speech pipeline](sermon/speech.py) gives Whisper a small [sermon vocabulary](sermon/vocabulary.json) and recently mentioned names. For very short, uncertain or empty clips, it can repeat decoding with a quarter second of silence at each edge. If the first transcript has words, a differing second result appears as an alternative in **Details**. An empty first pass can be filled from the retry.
 
@@ -178,16 +178,16 @@ docker build -t sermon-indicconformer:local indic
 python -m sermon.setup_models --indic
 ```
 
-### Optional German model
+### German speech recognition
 
-Whisper remains the default. To compare [Parakeet TDT 0.6B v3](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx) on the same recording, run these commands inside the activated archive environment while online.
+Setup installs [Parakeet TDT 0.6B v3](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx) by default. It runs locally on CPU using INT8 ONNX. To upgrade an existing installation, run the following in the activated environment and restart the archive.
 
-```sh
-python -m pip install onnx-asr==0.13.0
-python -m sermon.setup_models --parakeet
+```powershell
+python -m pip install -r requirements-sermon.txt
+python -m sermon.setup_models
 ```
 
-Restart the archive and select **Parakeet TDT 0.6B v3** below the upload area. Each upload creates a separate entry. This INT8 ONNX version runs on CPU. Whisper still performs language checks and serves as the Tamil fallback.
+Whisper Large v3 takes over when Parakeet is missing or fails to load. A decoder error switches the remaining German segments to Whisper. An empty result after a padded retry uses Whisper for that segment only. The archive records runtime fallbacks in the result. Select Whisper at upload or set `SERMON_GERMAN=whisper` to prefer it. Use `--no-parakeet` to skip the download. Whisper still checks language and provides the Tamil fallback.
 
 ### Configuration
 
@@ -200,7 +200,7 @@ Set environment variables before launching the server.
 | `SERMON_GPU` | Set to `1` for NVIDIA-enabled Ollama on Windows. On Linux use `docker compose -f compose.yaml -f compose.gpu.yaml up -d qwen`. |
 | `SERMON_DEVICE` | `cpu` or `cuda` for Whisper. CUDA needs compatible cuBLAS and cuDNN libraries. The Windows starter checks for local CUDA libraries. |
 | `SERMON_LID`, `SERMON_WHISPER` | `small` and `large-v3`. Cache other faster-whisper models before offline use. |
-| `SERMON_GERMAN` | `whisper` or `parakeet` as the initial upload selection. |
+| `SERMON_GERMAN` | `parakeet` (default when available) or `whisper`. |
 | `SERMON_VOCAB` | Set to `0` to disable the Whisper sermon prompt and vocabulary hints. |
 | `SERMON_CONTEXT` | Local Ollama context in tokens. Defaults to 4096. |
 | `SERMON_QWEN_CPU` | Set to `1` to run Qwen on CPU if GPU resources are limited. Whisper keeps its own device setting. |

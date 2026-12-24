@@ -56,7 +56,7 @@ def parakeet_available():
 
 def settings(backend=None,tamil=None):
     available = parakeet_available()
-    backend = backend or ("parakeet" if available and os.getenv("SERMON_GERMAN")=="parakeet" else "whisper")
+    backend = backend or ("parakeet" if available and os.getenv("SERMON_GERMAN","parakeet")=="parakeet" else "whisper")
     selected,choices = tamil_models.selection(speech.MODELS,tamil)
     indic = selected!="whisper"
     has_cadence = (speech.MODELS/"cadence-models/Cadence-Fast/model.safetensors").exists()
@@ -96,6 +96,15 @@ def process(d,name,retry=False,backend=None,tamil=None):
             result = dict(name=name,models=config["models"],duration=len(x)/speech.RATE,
                           tamil_backend=config["tamil"],
                           rows=rows,warnings=[],summary=None,references=analysis.references(rows))
+            if config["backend"]=="parakeet":
+                engines = [r.get("asr_engine") for r in rows if r["lang"]=="de"]
+                fallbacks = engines.count("whisper")
+                if fallbacks:
+                    label = "Whisper "+config["whisper"]
+                    if "parakeet" in engines:
+                        label = "Parakeet TDT 0.6B v3 + "+label
+                    result["models"] = result["models"].replace("Parakeet TDT 0.6B v3",label,1)
+                    result["warnings"].append(f"Whisper transcribed {fallbacks} German segments as a fallback for Parakeet.")
             save(d/"result.json",result)
             if config["cadence"]:
                 try:

@@ -2,3 +2,4 @@
 httpx==0.28.1
 cadence-punctuation==1.1.0
 pytest>=8,<10
+onnx-asr==0.13.0

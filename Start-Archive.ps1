@@ -20,6 +20,7 @@ $env:HF_HUB_OFFLINE='1'
 $cuda = "$HOME\AppData\Local\Programs\Python\Python311\Lib\site-packages\torch\lib"
 if ((Test-Path "$cuda\cudnn64_9.dll") -and (Get-Command cublas64_12.dll -ErrorAction SilentlyContinue)) {
     $env:PATH = "$cuda;$env:PATH"
+    $env:SERMON_CUDNN_DIR = $cuda
     if (!$env:SERMON_DEVICE) { $env:SERMON_DEVICE = 'cuda' }
 }
 if ($env:INDIC_CHECKPOINT -and !(Test-Path $env:INDIC_CHECKPOINT)) { throw 'INDIC_CHECKPOINT was not found.' }
