@@ -1,5 +1,6 @@
 -r requirements.txt
 httpx==0.28.1
+jsonschema>=4.23,<5
 cadence-punctuation==1.1.0
 pytest>=8,<10
 onnx-asr==0.13.0

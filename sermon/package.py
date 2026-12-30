@@ -4,6 +4,11 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from .speech import ROOT
 
 FILES = [
+    "sermon/exchange.py", "sermon/embeddings.py", "sermon/website_export.py",
+    "docs/church-site/README.md", "docs/church-site/json-contract.md",
+    "docs/church-site/exchange-v1.schema.json", "docs/church-site/examples/sermon.json",
+    "docs/church-site/examples/songs-request.json", "docs/church-site/examples/songs-result.json",
+    "tests/test_exchange.py",
     "indic/alignment.py", "indic/v11_worker.py", "sermon/tamil.py", "tests/test_v11.py",
     "setup_v11.py", "docs/v11-offline.png",
     "sermon/voices.py", "sermon/reading.py", "tests/test_reading.py",

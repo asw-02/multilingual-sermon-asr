@@ -102,6 +102,11 @@ Markdown and plain text use reading paragraphs. SRT keeps chronological sentence
 
 Before sharing, check the linked audio for names, numbers and Bible references. Speaker labels are local to the recording. Overlap, music and short interjections can still cause mistakes. The displayed score is the lowest Whisper language score in a merged segment. It does not measure transcript accuracy. Editing a segment refreshes references and flags the existing summary for review.
 
+## Website exchange
+
+After review, you can [export a V3 archive job or process a song batch](docs/church-site/README.md)
+with a local embedding model. This optional command leaves the existing archive and downloads unchanged.
+
 ## Installation
 
 Use 64-bit Python 3.11, FFmpeg on your PATH, and Docker with the Compose plugin. On Windows, start Docker Desktop with Linux containers. Allow roughly 40 GB of free space for downloads and images, more for optional models. CPU processing can take a long time. A compatible NVIDIA GPU is optional.

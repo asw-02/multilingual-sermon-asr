@@ -1,0 +1,432 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Predigten und Liedvektoren – Austauschformat v1",
+  "description": "Planungsentwurf. Zusätzlich gelten die fachlichen Prüfungen in json-contract.md.",
+  "oneOf": [
+    {
+      "$ref": "#/definitions/sermon"
+    },
+    {
+      "$ref": "#/definitions/songsRequest"
+    },
+    {
+      "$ref": "#/definitions/songsResult"
+    }
+  ],
+  "definitions": {
+    "sha256": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "weightsSha256", "dimensions", "encoding"],
+      "properties": {
+        "id": {
+          "const": "qwen3-embedding-8b-doc1024-v1"
+        },
+        "weightsSha256": {
+          "$ref": "#/definitions/sha256"
+        },
+        "dimensions": {
+          "const": 1024
+        },
+        "encoding": {
+          "const": "f32le-base64"
+        }
+      }
+    },
+    "vector": {
+      "type": "string",
+      "minLength": 5464,
+      "maxLength": 5464,
+      "pattern": "^[A-Za-z0-9+/]{5462}==$"
+    },
+    "sermon": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "version",
+        "profile",
+        "audioSha256",
+        "durationMs",
+        "asrModels",
+        "segments",
+        "references",
+        "summary",
+        "chapters",
+        "chapterModel",
+        "chunks"
+      ],
+      "properties": {
+        "type": {
+          "const": "sermon"
+        },
+        "version": {
+          "const": 1
+        },
+        "profile": {
+          "$ref": "#/definitions/profile"
+        },
+        "audioSha256": {
+          "$ref": "#/definitions/sha256"
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400000
+        },
+        "asrModels": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "\\S"
+        },
+        "segments": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20000,
+          "items": {
+            "$ref": "#/definitions/segment"
+          }
+        },
+        "references": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/definitions/reference"
+          }
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/summary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "chapters": {
+          "oneOf": [
+            {
+              "type": "array",
+              "minItems": 0,
+              "maxItems": 0,
+              "items": {
+                "$ref": "#/definitions/chapter"
+              }
+            },
+            {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 12,
+              "items": {
+                "$ref": "#/definitions/chapter"
+              }
+            }
+          ]
+        },
+        "chapterModel": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "chunks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1200,
+          "items": {
+            "$ref": "#/definitions/chunk"
+          }
+        }
+      }
+    },
+    "segment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["startMs", "endMs", "lang", "text"],
+      "properties": {
+        "startMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400000
+        },
+        "endMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400000
+        },
+        "lang": {
+          "enum": ["ta", "de"]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000,
+          "pattern": "^\\S+( \\S+)*$"
+        },
+        "wordStartsMs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5000,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 86400000
+          }
+        }
+      }
+    },
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref", "segment"],
+      "properties": {
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "\\S"
+        },
+        "segment": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 19999
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["topicDe", "topicTa", "de", "ta", "model"],
+      "properties": {
+        "topicDe": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "\\S"
+        },
+        "topicTa": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "pattern": "\\S"
+        },
+        "de": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500,
+          "pattern": "\\S"
+        },
+        "ta": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "pattern": "\\S"
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "chapter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "startMs"],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "\\S"
+        },
+        "startMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400000
+        }
+      }
+    },
+    "chunk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["first", "count", "textSha256", "vector"],
+      "properties": {
+        "first": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 19999
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20000
+        },
+        "textSha256": {
+          "$ref": "#/definitions/sha256"
+        },
+        "vector": {
+          "$ref": "#/definitions/vector"
+        }
+      }
+    },
+    "songsRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "version", "profile", "batchId", "songs"],
+      "properties": {
+        "type": {
+          "const": "songs-request"
+        },
+        "version": {
+          "const": 1
+        },
+        "profile": {
+          "$ref": "#/definitions/profile"
+        },
+        "batchId": {
+          "$ref": "#/definitions/sha256"
+        },
+        "songs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/definitions/songRequest"
+          }
+        }
+      }
+    },
+    "songsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "version", "profile", "batchId", "songs"],
+      "properties": {
+        "type": {
+          "const": "songs-result"
+        },
+        "version": {
+          "const": 1
+        },
+        "profile": {
+          "$ref": "#/definitions/profile"
+        },
+        "batchId": {
+          "$ref": "#/definitions/sha256"
+        },
+        "songs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/definitions/songResult"
+          }
+        }
+      }
+    },
+    "songRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["songId", "nr", "variants"],
+      "properties": {
+        "songId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "nr": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "\\S"
+        },
+        "variants": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {
+            "$ref": "#/definitions/variantRequest"
+          }
+        }
+      }
+    },
+    "songResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["songId", "nr", "variants"],
+      "properties": {
+        "songId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "nr": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "\\S"
+        },
+        "variants": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {
+            "$ref": "#/definitions/variantResult"
+          }
+        }
+      }
+    },
+    "variantRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["variant", "sourceHash", "text"],
+      "properties": {
+        "variant": {
+          "enum": ["original", "de", "taLatin"]
+        },
+        "sourceHash": {
+          "$ref": "#/definitions/sha256"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100000,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "variantResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["variant", "sourceHash", "vector"],
+      "properties": {
+        "variant": {
+          "enum": ["original", "de", "taLatin"]
+        },
+        "sourceHash": {
+          "$ref": "#/definitions/sha256"
+        },
+        "vector": {
+          "$ref": "#/definitions/vector"
+        }
+      }
+    }
+  }
+}
