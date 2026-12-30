@@ -26,3 +26,9 @@
   .side+.side{border-left:0;border-top:1px solid #dfe5df}
 }
 @media print{.pair{break-inside:avoid}}
+
+.website{padding:18px;border:1px solid #c9dcd4;background:#fff;border-radius:12px;margin:16px 0;grid-column:1/-1}
+.website summary{font-weight:600;cursor:pointer}.website label{display:block;margin-bottom:12px}
+.website button{margin:8px 0}.website button:disabled{opacity:.55;cursor:default}
+.website p{font-size:15px;margin:8px 0}.website input[type=file]{max-width:100%}
+@media print{.website{display:none}}

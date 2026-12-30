@@ -4,8 +4,8 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from .speech import ROOT
 
 FILES = [
-    "sermon/exchange.py", "sermon/embeddings.py", "sermon/website_export.py",
-    "docs/church-site/README.md", "docs/church-site/json-contract.md",
+    "sermon/exchange.py", "sermon/embeddings.py", "sermon/check_embedding.py", "sermon/website_export.py",
+    "docs/church-site/PC-HANDOFF.md", "docs/church-site/README.md", "docs/church-site/json-contract.md",
     "docs/church-site/exchange-v1.schema.json", "docs/church-site/examples/sermon.json",
     "docs/church-site/examples/songs-request.json", "docs/church-site/examples/songs-result.json",
     "tests/test_exchange.py",

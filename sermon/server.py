@@ -1,4 +1,5 @@
 """Single-process, localhost-only sermon archive."""
+import asyncio
 import importlib.util
 import json
 import logging
@@ -9,6 +10,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import httpx
 from fastapi import FastAPI, Request, HTTPException, Depends
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -16,6 +18,9 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import speech, analysis, punctuation, translate
 from .export import render
+from .exchange import LIMIT as EXCHANGE_LIMIT, compact, parse_request, sha256, song_result
+from .embeddings import local_embeddings
+from .website_export import export_job
 from .sentences import sentences
 from . import reading, tamil as tamil_models
 
@@ -27,6 +32,7 @@ app = FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
 app.add_middleware(TrustedHostMiddleware,allowed_hosts=["127.0.0.1","localhost","[::1]"])
 app.mount("/assets",StaticFiles(directory=WEB),name="assets")
 active = set()
+exchange_running = False
 
 
 def save(path,data):
@@ -209,9 +215,14 @@ async def upload(request:Request,name:str,backend:str|None=None,tamil:str|None=N
         raise
 
 
+def for_review(record):
+    # The browser must confirm the same version it actually displayed.
+    return {**record, "websiteVersion": sha256(compact(record))}
+
+
 @app.get("/api/{key}")
 def result(d=Depends(job)):
-    return read(d/"result.json")
+    return for_review(read(d/"result.json"))
 
 
 @app.get("/api/{key}/audio")
@@ -271,7 +282,7 @@ async def edit_row(row_id:int, fields:dict[str,str], d=Depends(job)):
         record["references"] = analysis.references(record["rows"])
         record["summary_stale"] = bool(record["summary"])
         save(d/"result.json",record)
-    return record
+    return for_review(record)
 
 
 @app.put("/api/{key}/summary")
@@ -285,7 +296,7 @@ async def edit(fields:dict[str,str],d=Depends(job)):
     record.setdefault("automatic_summary",record["summary"])
     record.update(summary=fields,edited=True,summary_stale=False)
     save(d/"result.json",record)
-    return record
+    return for_review(record)
 
 
 @app.delete("/api/{key}")
@@ -294,3 +305,70 @@ async def remove(d=Depends(job)):
         raise HTTPException(409,"Processing in progress.")
     shutil.rmtree(d)
     return {"deleted":True}
+
+
+async def website_download(work, filename, directory=None):
+    """Use the archive's single worker so speech and embedding models run in sequence."""
+    global exchange_running
+    if exchange_running or (directory and directory.name in active):
+        raise HTTPException(409, "An export or transcription is already running. Try again when it finishes.")
+    exchange_running = True
+    if directory:
+        active.add(directory.name)
+
+    def complete(_):
+        global exchange_running
+        exchange_running = False
+        if directory:
+            active.discard(directory.name)
+
+    future = asyncio.get_running_loop().run_in_executor(POOL, work)
+    future.add_done_callback(complete)
+    try:
+        # Keep the job reserved until the worker stops, even on a disconnected browser.
+        content = await asyncio.shield(future)
+    except httpx.HTTPError:
+        raise HTTPException(503, "Check the local Ollama service and model input length.") from None
+    except (ValueError, KeyError, TypeError, RecursionError, OSError) as exc:
+        # Errors from parsers or filesystem calls can contain private text and local paths.
+        message = str(exc) if type(exc) is ValueError else ""
+        if not message.startswith(("Local ", "Only a local", "Configure ", "The transcript ", "Review ",
+                                   "Archive changed", "Correct ", "Different embedding", "Check text", "Wait until")):
+            message = "Check the website file, model profile, transcript and references."
+        raise HTTPException(422, message) from None
+    return Response(content, media_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+@app.post("/api/{key}/website")
+async def website_sermon(version: str, reviewed: bool = False, d=Depends(job)):
+    if not reviewed or len(version) != 64:
+        raise HTTPException(400, "Review this version before exporting.")
+    if read(d/"status.json").get("state") != "done":
+        raise HTTPException(409, "Finish transcription first.")
+    digest = os.getenv("LOCAL_EMBEDDING_WEIGHTS_SHA256", "")
+
+    def work():
+        with local_embeddings(digest) as embed:
+            return compact(export_job(d, digest, embed, reviewed_version=version)).encode("utf-8")
+
+    return await website_download(work, "sermon.json", d)
+
+
+@app.post("/api/website/songs")
+async def website_songs(request: Request):
+    if request.headers.get("content-type", "").split(";")[0] != "application/json":
+        raise HTTPException(415, "Choose a JSON request.")
+    raw = bytearray()
+    async for part in request.stream():
+        if len(raw) + len(part) > EXCHANGE_LIMIT:
+            raise HTTPException(413, "Maximum request size is 8 MiB.")
+        raw.extend(part)
+    digest = os.getenv("LOCAL_EMBEDDING_WEIGHTS_SHA256", "")
+
+    def work():
+        batch = parse_request(raw, digest)
+        with local_embeddings(digest) as embed:
+            return compact(song_result(batch, embed)).encode("utf-8")
+
+    return await website_download(work, "songs-result.json")

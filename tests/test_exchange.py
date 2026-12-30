@@ -165,3 +165,66 @@ def test_invalid_vectors():
             encode_vector(values)
     with pytest.raises(ValueError):
         decode_vector("AAAA")
+
+
+def test_website_endpoints(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+    from sermon import server
+
+    monkeypatch.setattr(server, "ARCHIVE", tmp_path)
+    digest = "a" * 64
+    monkeypatch.setenv("LOCAL_EMBEDDING_WEIGHTS_SHA256", digest)
+    calls = []
+    monkeypatch.setattr(server, "local_embeddings",
+                        lambda _: nullcontext(lambda text: calls.append(text) or unit(0)))
+    source = tmp_path / ("b" * 32)
+    source.mkdir()
+    (source / "source.mp3").write_bytes(b"fixture")
+    (source / "status.json").write_text('{"state":"done"}')
+    path = source / "result.json"
+    path.write_text(json.dumps(archive()))
+    route = "/api/" + source.name
+    with TestClient(server.app, base_url="http://127.0.0.1") as client:
+        version = client.get(route).json()["websiteVersion"]
+        url = route + "/website?version=" + version
+        assert client.post(url).status_code == 403
+        client.headers.update({"X-Sermon": "local"})
+        assert client.post(url).status_code == 400
+        response = client.post(url + "&reviewed=true")
+        assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+        assert response.json()["audioSha256"] == sha256("fixture")
+        assert "raw" not in response.json()["segments"][0]
+        path.write_text(json.dumps({**archive(), "edited": True}))
+        assert client.post(url + "&reviewed=true").status_code == 422
+        assert len(calls) == 1
+        assert not server.exchange_running and not server.active
+        song_url = "/api/website/songs"
+        assert client.post(song_url, content=b"bad").status_code == 415
+        assert client.post(song_url, json=example("songs-request")).status_code == 422
+        assert len(calls) == 1
+        batch = example("songs-request")
+        batch["profile"]["weightsSha256"] = digest
+        from sermon.exchange import compact
+        batch["batchId"] = sha256(compact([batch["profile"]["id"], digest, [
+            [song["songId"], song["nr"], item["variant"], item["sourceHash"]]
+            for song in batch["songs"] for item in song["variants"]
+        ]]))
+        result = client.post(song_url, json=batch)
+        assert result.status_code == 200
+        assert result.json() == song_result(batch, lambda _: unit(0))
+        assert len(calls) == 4 and "Testeintrag" not in result.text
+
+
+def test_embedding_smoke_check(monkeypatch, capsys):
+    from sermon import check_embedding
+    calls = []
+
+    def fixture(digest, cache):
+        assert digest == "c" * 64 and cache.is_dir()
+        return nullcontext(lambda text: calls.append(text) or unit(0))
+
+    monkeypatch.setenv("LOCAL_EMBEDDING_WEIGHTS_SHA256", "c" * 64)
+    monkeypatch.setattr(check_embedding, "local_embeddings", fixture)
+    check_embedding.main()
+    assert len(set(calls)) == 2
+    assert capsys.readouterr().out.count("1024 dimensions") == 2

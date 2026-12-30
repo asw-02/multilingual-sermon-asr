@@ -104,6 +104,8 @@ Before sharing, check the linked audio for names, numbers and Bible references. 
 
 ## Website exchange
 
+[PC setup, local model verification and pilot handoff in German](docs/church-site/PC-HANDOFF.md)
+
 After review, you can [export a V3 archive job or process a song batch](docs/church-site/README.md)
 with a local embedding model. This optional command leaves the existing archive and downloads unchanged.
 

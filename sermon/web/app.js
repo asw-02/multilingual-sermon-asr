@@ -224,6 +224,7 @@ function render(data){
   $("#exports").replaceChildren(...Object.entries({"md":"Sermon with summary · Markdown","json":"All data · JSON","ta.txt":"Tamil · Text","de.txt":"German · Text","srt":"Both languages · SRT","ta.srt":"Tamil · SRT","de.srt":"German · SRT"}).map(([k,v])=>{
     const a=el("a",v+" ↓");a.href="/api/"+current+"/export/"+k;return a;
   }));
+  if(data.pipeline===3 && data.websiteVersion) websitePanel(data,current);
   transcript();tab(0);
 }
 let tick=0;
@@ -313,3 +314,56 @@ function openLink(){
 let jump=null;
 addEventListener("hashchange",openLink);
 openLink();setInterval(()=>{if(jobs.some(j=>["queued","running"].includes(j.state)))refresh()},2200);
+
+
+async function downloadWebsite(path,name,status,body){
+  status.textContent="Processing locally … Keep this tab open. Previously computed vectors will be reused.";
+  try{
+    const response=await fetch(path,{method:"POST",headers:{"X-Sermon":"local","Content-Type":"application/json"},body});
+    if(!response.ok){
+      const detail=(await response.json()).detail;
+      throw Error(typeof detail==="string"?detail:"Please check the request.");
+    }
+    const a=el("a","");
+    a.download=name;a.href=URL.createObjectURL(await response.blob());a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+    status.textContent="Download started. Keep the file private and check it in the website admin.";
+  }catch(e){status.textContent=e.message}
+}
+
+function websitePanel(data,id){
+  const box=el("div","","website"),label=el("label",""),confirmed=el("input","");
+  confirmed.type="checkbox";
+  label.append(confirmed," I checked the transcript, timing, Bible references and summary against this recording.");
+  const status=el("p","");status.setAttribute("role","status");
+  const button=el("button","Download website JSON","primary",async()=>{
+    button.disabled=confirmed.disabled=true;
+    await downloadWebsite("/api/"+id+"/website?reviewed=true&version="+data.websiteVersion,"sermon.json",status);
+    confirmed.checked=confirmed.disabled=false;
+  });
+  const uncertain=data.rows.filter(row=>row.review).length;
+  const blocked=data.summary_stale||data.references.some(ref=>!ref.valid||!ref.evidence.length);
+  if(blocked)status.textContent="Check invalid Bible references and refresh any outdated summary first.";
+  confirmed.disabled=!!blocked;
+  button.disabled=true;
+  confirmed.onchange=()=>{button.disabled=!confirmed.checked};
+  box.append(el("b","Website export"),el("p",uncertain+" segments flagged for review · "+
+    data.references.length+" references · "+(data.summary?"Bilingual summary":"No summary")+" · No chapters"),
+    label,button,status);
+  $("#exports").prepend(box);
+}
+
+$("#songs").onchange=()=>{
+  const file=$("#songs").files[0];
+  $("#processSongs").disabled=!file||file.size>8*1024*1024;
+  $("#songProgress").textContent=file&&file.size>8*1024*1024?"Maximum request size is 8 MiB.":"";
+};
+$("#processSongs").onclick=async()=>{
+  const file=$("#songs").files[0];
+  if(!file)return;
+  $("#songs").disabled=$("#processSongs").disabled=true;
+  const batch=file.name.match(/^songs-request-([a-f0-9]{64})\.json$/);
+  const name=batch?"songs-result-"+batch[1]+".json":"songs-result.json";
+  await downloadWebsite("/api/website/songs",name,$("#songProgress"),file);
+  $("#songs").disabled=$("#processSongs").disabled=false;
+};

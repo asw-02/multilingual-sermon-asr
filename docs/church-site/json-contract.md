@@ -2,7 +2,7 @@
 
 [Zur Planung](README.md) · [Maschinenlesbares Schema](exchange-v1.schema.json)
 
-Die Website führt die versionierte Vertragsdatei. Das ASR-Repo übernimmt für jede Freigabe eine Kopie mit den drei Beispielen. Beide Testläufe nutzen die gleichen Dateien. V1 wird derzeit im lokalen Dateiaustausch erprobt. Die HTTP-Routen für Vorschau und Übernahme sind geplant.
+Die Website führt die versionierte Vertragsdatei. Das ASR-Repo übernimmt für jede Freigabe eine Kopie mit den drei Beispielen. Beide Testläufe nutzen die gleichen Dateien. V1 wird im Pilotbetrieb erprobt. Die Website prüft die Datei bei Vorschau und Übernahme.
 
 | `type` | Richtung | Beispiel |
 |---|---|---|

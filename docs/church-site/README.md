@@ -1,5 +1,9 @@
 # Local website export
 
+[PC setup and pilot checklist in German](PC-HANDOFF.md)
+
+In the running archive use **Export → Website export** on a reviewed V3 job. For a song request use **Process a website song request** on the home page. Start the server with the approved model digest in its environment. Both actions use the same local worker and file contract as the commands below.
+
 The archive can now create a reviewed sermon file and process a song request from a compatible website. Both commands run on the archive PC. They write a new file without uploading it. Keep exports and song requests outside the repository. The website integration is being developed separately.
 
 Use the archive Python environment and update its dependencies with `python -m pip install -r requirements-sermon.txt`. Start the existing local Ollama service. If necessary install the additional embedding model once. The existing chat model is used for summaries.

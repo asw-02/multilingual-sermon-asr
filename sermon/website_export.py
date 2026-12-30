@@ -88,15 +88,18 @@ def audio_digest(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def export_job(directory, digest, embed):
+def export_job(directory, digest, embed, reviewed_version=None):
     [audio] = directory.glob("source.*")
     status = directory / "status.json"
     if json.loads(status.read_bytes()).get("state") != "done":
         raise ValueError("Wait until the archive job has finished")
     path = directory / "result.json"
     snapshot = path.read_bytes()
+    record = json.loads(snapshot)
+    if reviewed_version is not None and sha256(compact(record)) != reviewed_version:
+        raise ValueError("The transcript changed. Reload and review it again.")
     audio_hash = audio_digest(audio)
-    data = sermon_result(json.loads(snapshot), audio_hash, digest, embed)
+    data = sermon_result(record, audio_hash, digest, embed)
     if (path.read_bytes() != snapshot or json.loads(status.read_bytes()).get("state") != "done"
             or audio_digest(audio) != audio_hash):
         raise ValueError("Archive changed during export. Review it again.")

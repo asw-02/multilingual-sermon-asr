@@ -1,4 +1,6 @@
 -r requirements.txt
+# CTranslate2 4.6 imports pkg_resources when loading its DLLs on Windows.
+setuptools<81; sys_platform == "win32"
 httpx==0.28.1
 jsonschema>=4.23,<5
 cadence-punctuation==1.1.0

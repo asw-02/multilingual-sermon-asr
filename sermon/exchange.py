@@ -70,6 +70,10 @@ def validate_shape(data):
 def read_request(path, digest):
     with path.open("rb") as source:
         raw = source.read(LIMIT + 1)
+    return parse_request(raw, digest)
+
+
+def parse_request(raw, digest):
     if len(raw) > LIMIT:
         raise ValueError("File exceeds 8 MiB")
     data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)

@@ -11,7 +11,12 @@
 <b>Drop your audio file here</b><span>or <u>choose a file</u></span><em>MP3, WAV, FLAC, M4A, OGG, AAC, Opus or WebM · up to 512 MB / 3 hours</em></button>
 <label id="tamilLabel" hidden>Tamil transcription model <select id="tamil"></select></label>
 <label id="backendLabel" hidden>German transcription model <select id="backend"><option value="whisper">Whisper</option><option value="parakeet">Parakeet TDT 0.6B v3</option></select></label>
-<div id="models"></div></section>
+<div id="models"></div>
+<details class="website"><summary>Process a website song request</summary>
+<p>Select a private songs-request JSON file. The result contains vectors and identifiers only.</p>
+<input type="file" id="songs" accept=".json,application/json" aria-label="Song request">
+<button id="processSongs" disabled>Process songs and download</button>
+<p id="songProgress" role="status"></p></details></section>
 <input type="file" id="file" accept="audio/*,.opus,.m4a" hidden>
 <p id="alert" role="alert"></p>
 <section id="detail" hidden><button class="back">← All recordings</button><h1 id="title"></h1><div id="state" aria-live="polite"></div>
